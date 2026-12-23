@@ -622,6 +622,8 @@ function spawnObstacle() {
     "platform",
     "slidingBarrier",
     "movingBridge",
+    "multiGate",
+    "rotatingBarrier",
   ];
 
   if (geom.splitHalfWidth > 10) {
@@ -703,15 +705,48 @@ function spawnObstacle() {
       radius: length * 0.5,
     });
   } else if (type === "timedGate") {
+    const cycleDuration = 1.8 + Math.random() * 1.8;
     gameState.obstacles.push({
       type,
       x: geom.riverCenter,
       y: -50,
       height: 22,
-      timer: Math.random() * 2.6,
-      cycleDuration: 2.6,
+      timer: Math.random() * cycleDuration,
+      cycleDuration,
+      openRatio: 0.45 + Math.random() * 0.2,
       isOpen: true,
       radius: 40,
+    });
+  } else if (type === "multiGate") {
+    // Two side-by-side gates with staggered opening timings
+    const cycleA = 2.0 + Math.random() * 1.2;
+    const cycleB = 2.4 + Math.random() * 1.4;
+    gameState.obstacles.push({
+      type,
+      x: geom.riverCenter,
+      y: -50,
+      height: 22,
+      timerA: Math.random() * cycleA,
+      cycleA,
+      openA: true,
+      timerB: Math.random() * cycleB,
+      cycleB,
+      openB: false,
+      radius: 45,
+    });
+  } else if (type === "rotatingBarrier") {
+    const length = 115 + Math.random() * 25;
+    const thickness = 14;
+    const angularVelocity = (Math.random() < 0.5 ? -1 : 1) * (1.8 + Math.random() * 0.9);
+    gameState.obstacles.push({
+      type,
+      x,
+      y: -60,
+      length,
+      thickness,
+      angle: Math.random() * Math.PI,
+      angularVelocity,
+      radius: length * 0.5,
     });
   } else if (type === "narrowPassage") {
     const gapWidth = 76 + Math.random() * 14;
@@ -792,7 +827,16 @@ function checkObstacleCollision(player, obs) {
     return !(player.y + boatRadius < obs.y - halfH || player.y - boatRadius > obs.y + halfH);
   }
 
-  if (obs.type === "bridge") {
+  if (obs.type === "multiGate") {
+    const halfH = obs.height / 2;
+    if (player.y + boatRadius < obs.y - halfH || player.y - boatRadius > obs.y + halfH) {
+      return false;
+    }
+    const isLeftSide = player.x < obs.x;
+    return isLeftSide ? !obs.openA : !obs.openB;
+  }
+
+  if (obs.type === "bridge" || obs.type === "rotatingBarrier") {
     const dx = player.x - obs.x;
     const dy = player.y - obs.y;
     const cos = Math.cos(-obs.angle);
@@ -837,6 +881,27 @@ function drawObstacles() {
       continue;
     }
 
+    if (obs.type === "multiGate") {
+      const halfH = obs.height / 2;
+      const midX = obs.x;
+      // Left gate
+      ctx.fillStyle = obs.openA ? "rgba(34, 197, 94, 0.25)" : "#dc2626";
+      ctx.fillRect(BANK_WIDTH, obs.y - halfH, midX - BANK_WIDTH - 4, obs.height);
+      // Right gate
+      ctx.fillStyle = obs.openB ? "rgba(34, 197, 94, 0.25)" : "#dc2626";
+      ctx.fillRect(midX + 4, obs.y - halfH, canvas.width - BANK_WIDTH - midX - 4, obs.height);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "700 11px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(obs.openA ? "OPEN" : "CLOSED", (BANK_WIDTH + midX) / 2, obs.y);
+      ctx.fillText(obs.openB ? "OPEN" : "CLOSED", (midX + canvas.width - BANK_WIDTH) / 2, obs.y);
+
+      ctx.restore();
+      continue;
+    }
+
     if (obs.type === "timedGate") {
       const halfH = obs.height / 2;
       ctx.fillStyle = obs.isOpen ? "rgba(34, 197, 94, 0.25)" : "#dc2626";
@@ -851,6 +916,27 @@ function drawObstacles() {
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(obs.isOpen ? "GATE OPEN" : "GATE CLOSED", canvas.width / 2, obs.y);
+
+      ctx.restore();
+      continue;
+    }
+
+    if (obs.type === "multiGate") {
+      const halfH = obs.height / 2;
+      const midX = obs.x;
+      // Left gate
+      ctx.fillStyle = obs.openA ? "rgba(34, 197, 94, 0.25)" : "#dc2626";
+      ctx.fillRect(BANK_WIDTH, obs.y - halfH, midX - BANK_WIDTH - 4, obs.height);
+      // Right gate
+      ctx.fillStyle = obs.openB ? "rgba(34, 197, 94, 0.25)" : "#dc2626";
+      ctx.fillRect(midX + 4, obs.y - halfH, canvas.width - BANK_WIDTH - midX - 4, obs.height);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "700 11px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(obs.openA ? "OPEN" : "CLOSED", (BANK_WIDTH + midX) / 2, obs.y);
+      ctx.fillText(obs.openB ? "OPEN" : "CLOSED", (midX + canvas.width - BANK_WIDTH) / 2, obs.y);
 
       ctx.restore();
       continue;
@@ -940,11 +1026,11 @@ function drawObstacles() {
       ctx.beginPath();
       ctx.arc(0, 0, 9, 0, Math.PI * 2);
       ctx.fill();
-    } else if (obs.type === "bridge") {
+    } else if (obs.type === "bridge" || obs.type === "rotatingBarrier") {
       ctx.rotate(obs.angle || 0);
-      ctx.fillStyle = "#78350f";
+      ctx.fillStyle = obs.type === "bridge" ? "#78350f" : "#dc2626";
       ctx.fillRect(-obs.length / 2, -obs.thickness / 2, obs.length, obs.thickness);
-      ctx.strokeStyle = "#fde047";
+      ctx.strokeStyle = obs.type === "bridge" ? "#fde047" : "#fef08a";
       ctx.lineWidth = 2;
       ctx.strokeRect(-obs.length / 2, -obs.thickness / 2, obs.length, obs.thickness);
 
@@ -1195,11 +1281,16 @@ function updatePlaying(dt) {
       const obsWorldY = gameState.scrollOffset + (canvas.height - obs.y);
       obs.x += getWaterCurrent(obsWorldY) * 0.65 * dt;
       obs.angle += 0.7 * dt;
-    } else if (obs.type === "spinner" || obs.type === "bridge") {
+    } else if (obs.type === "spinner" || obs.type === "bridge" || obs.type === "rotatingBarrier") {
       obs.angle += obs.angularVelocity * dt;
     } else if (obs.type === "timedGate") {
       obs.timer = (obs.timer + dt) % obs.cycleDuration;
-      obs.isOpen = obs.timer < obs.cycleDuration * 0.55;
+      obs.isOpen = obs.timer < obs.cycleDuration * (obs.openRatio || 0.55);
+    } else if (obs.type === "multiGate") {
+      obs.timerA = (obs.timerA + dt) % obs.cycleA;
+      obs.timerB = (obs.timerB + dt) % obs.cycleB;
+      obs.openA = obs.timerA < obs.cycleA * 0.5;
+      obs.openB = obs.timerB < obs.cycleB * 0.5;
     } else if (obs.type === "whirlpool") {
       obs.angle += 4.2 * dt;
       const dx = obs.x - player.x;
