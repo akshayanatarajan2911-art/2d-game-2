@@ -333,7 +333,7 @@ function drawCheckpointBanner() {
 }
 
 function spawnObstacle() {
-  const types = ["rock", "wood", "island", "log", "gate"];
+  const types = ["rock", "wood", "island", "log", "gate", "barrel", "crate", "spinner"];
   const type = types[Math.floor(Math.random() * types.length)];
   const spawnWorldY = gameState.scrollOffset + canvas.height + 50;
   const geom = getRiverGeometry(spawnWorldY);
@@ -380,6 +380,25 @@ function spawnObstacle() {
       vx: gateSpeed,
       radius: 40,
     });
+  } else if (type === "barrel") {
+    const radius = 16;
+    const vx = (Math.random() < 0.5 ? -1 : 1) * (45 + Math.random() * 35);
+    gameState.obstacles.push({ type, x, y: -50, radius, vx, angle: 0 });
+  } else if (type === "crate") {
+    const size = 34;
+    gameState.obstacles.push({
+      type,
+      x,
+      y: -50,
+      width: size,
+      height: size,
+      radius: size * 0.55,
+      angle: Math.random() * Math.PI,
+    });
+  } else if (type === "spinner") {
+    const radius = 30;
+    const angularVelocity = (Math.random() < 0.5 ? -1 : 1) * (2.2 + Math.random() * 1.4);
+    gameState.obstacles.push({ type, x, y: -50, radius, angle: 0, angularVelocity });
   } else {
     const radius = 30 + Math.random() * 9;
     gameState.obstacles.push({ type, x, y: -60, radius });
@@ -388,7 +407,7 @@ function spawnObstacle() {
 
 function checkObstacleCollision(player, obs) {
   const boatRadius = player.width * 0.42;
-  if (obs.type === "wood" || obs.type === "log") {
+  if (obs.type === "wood" || obs.type === "log" || obs.type === "crate") {
     const halfW = obs.width / 2;
     const halfH = obs.height / 2;
     const closestX = Math.max(obs.x - halfW, Math.min(player.x, obs.x + halfW));
@@ -481,6 +500,46 @@ function drawObstacles() {
       ctx.moveTo(-halfW + 16, 4);
       ctx.lineTo(halfW - 14, 4);
       ctx.stroke();
+    } else if (obs.type === "barrel") {
+      ctx.rotate(obs.angle || 0);
+      ctx.fillStyle = "#ea580c";
+      ctx.beginPath();
+      ctx.arc(0, 0, obs.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "#f8fafc";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-obs.radius + 3, 0);
+      ctx.lineTo(obs.radius - 3, 0);
+      ctx.stroke();
+    } else if (obs.type === "crate") {
+      ctx.rotate(obs.angle || 0);
+      const halfW = obs.width / 2;
+      const halfH = obs.height / 2;
+      ctx.fillStyle = "#b45309";
+      ctx.fillRect(-halfW, -halfH, obs.width, obs.height);
+
+      ctx.strokeStyle = "#451a03";
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(-halfW, -halfH, obs.width, obs.height);
+
+      ctx.beginPath();
+      ctx.moveTo(-halfW, -halfH);
+      ctx.lineTo(halfW, halfH);
+      ctx.moveTo(halfW, -halfH);
+      ctx.lineTo(-halfW, halfH);
+      ctx.stroke();
+    } else if (obs.type === "spinner") {
+      ctx.rotate(obs.angle || 0);
+      ctx.fillStyle = "#f59e0b";
+      ctx.fillRect(-obs.radius, -6, obs.radius * 2, 12);
+      ctx.fillRect(-6, -obs.radius, 12, obs.radius * 2);
+
+      ctx.fillStyle = "#78350f";
+      ctx.beginPath();
+      ctx.arc(0, 0, 9, 0, Math.PI * 2);
+      ctx.fill();
     } else {
       ctx.fillStyle = "#eab308";
       ctx.beginPath();
@@ -613,6 +672,23 @@ function updatePlaying(dt) {
         obs.vx *= -1;
         obs.gapX = Math.max(minGapX, Math.min(maxGapX, obs.gapX));
       }
+    } else if (obs.type === "barrel") {
+      obs.x += obs.vx * dt;
+      obs.angle += (obs.vx * 0.05) * dt;
+      const obsWorldY = gameState.scrollOffset + (canvas.height - obs.y);
+      const geom = getRiverGeometry(obsWorldY);
+      const minBarrelX = geom.leftEdge + obs.radius + 6;
+      const maxBarrelX = geom.rightEdge - obs.radius - 6;
+      if (obs.x < minBarrelX || obs.x > maxBarrelX) {
+        obs.vx *= -1;
+        obs.x = Math.max(minBarrelX, Math.min(maxBarrelX, obs.x));
+      }
+    } else if (obs.type === "crate") {
+      const obsWorldY = gameState.scrollOffset + (canvas.height - obs.y);
+      obs.x += getWaterCurrent(obsWorldY) * 0.65 * dt;
+      obs.angle += 0.7 * dt;
+    } else if (obs.type === "spinner") {
+      obs.angle += obs.angularVelocity * dt;
     }
 
     if (checkObstacleCollision(player, obs)) {
