@@ -259,6 +259,23 @@ function drawWaterBackground() {
     }
   }
 
+  // Label the two branching paths when split
+  const midWorldY = gameState.scrollOffset + height * 0.5;
+  const midGeom = getRiverGeometry(midWorldY);
+  if (midGeom.splitHalfWidth > 35) {
+    const leftBranchX = (midGeom.leftEdge + (midGeom.riverCenter - midGeom.splitHalfWidth)) / 2;
+    const rightBranchX = (midGeom.riverCenter + midGeom.splitHalfWidth + midGeom.rightEdge) / 2;
+
+    ctx.save();
+    ctx.font = "700 12px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(187, 247, 208, 0.85)";
+    ctx.fillText("EASY PATH", leftBranchX, height * 0.5);
+    ctx.fillStyle = "rgba(254, 202, 202, 0.9)";
+    ctx.fillText("HARD PATH", rightBranchX, height * 0.5);
+    ctx.restore();
+  }
+
   // Animated water ripples & directional current arrows
   const rippleStep = 85;
   const rippleOffset = (gameState.scrollOffset * 0.9) % rippleStep;
@@ -333,7 +350,12 @@ function drawCheckpointBanner() {
 }
 
 function spawnObstacle() {
-  const types = [
+  const spawnWorldY = gameState.scrollOffset + canvas.height + 50;
+  const geom = getRiverGeometry(spawnWorldY);
+
+  let minX = geom.leftEdge + 36;
+  let maxX = geom.rightEdge - 36;
+  let types = [
     "rock",
     "wood",
     "island",
@@ -347,21 +369,21 @@ function spawnObstacle() {
     "narrowPassage",
     "whirlpool",
   ];
-  const type = types[Math.floor(Math.random() * types.length)];
-  const spawnWorldY = gameState.scrollOffset + canvas.height + 50;
-  const geom = getRiverGeometry(spawnWorldY);
 
-  let minX = geom.leftEdge + 36;
-  let maxX = geom.rightEdge - 36;
   if (geom.splitHalfWidth > 10) {
-    // Pick either left branch or right branch
+    // Two different paths with different obstacle arrangements and difficulty
     if (Math.random() < 0.5) {
+      // Left path: easier obstacles
       maxX = geom.riverCenter - geom.splitHalfWidth - 32;
+      types = ["rock", "wood", "crate"];
     } else {
+      // Right path: harder obstacles
       minX = geom.riverCenter + geom.splitHalfWidth + 32;
+      types = ["whirlpool", "spinner", "barrel", "log"];
     }
   }
   if (maxX <= minX) return;
+  const type = types[Math.floor(Math.random() * types.length)];
   const x = minX + Math.random() * (maxX - minX);
 
   if (type === "rock") {
