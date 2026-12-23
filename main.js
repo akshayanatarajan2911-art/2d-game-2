@@ -221,7 +221,7 @@ function drawWaterBackground() {
 }
 
 function spawnObstacle() {
-  const types = ["rock", "wood", "island"];
+  const types = ["rock", "wood", "island", "log", "gate"];
   const type = types[Math.floor(Math.random() * types.length)];
   const margin = 42;
   const minX = BANK_WIDTH + margin;
@@ -235,6 +235,28 @@ function spawnObstacle() {
     const width = 46 + Math.random() * 14;
     const height = 22 + Math.random() * 6;
     gameState.obstacles.push({ type, x, y: -50, width, height, radius: width * 0.45 });
+  } else if (type === "log") {
+    const width = 90 + Math.random() * 35;
+    const height = 20;
+    const vx = (Math.random() < 0.5 ? -1 : 1) * (18 + Math.random() * 18);
+    gameState.obstacles.push({ type, x, y: -50, width, height, vx, radius: width * 0.5 });
+  } else if (type === "gate") {
+    const gapWidth = 155 + Math.random() * 30;
+    const playableWidth = canvas.width - BANK_WIDTH * 2;
+    const minGapX = BANK_WIDTH + gapWidth / 2 + 24;
+    const maxGapX = BANK_WIDTH + playableWidth - gapWidth / 2 - 24;
+    const gapX = minGapX + Math.random() * (maxGapX - minGapX);
+    const gateSpeed = (Math.random() < 0.5 ? -1 : 1) * (28 + Math.random() * 18);
+    gameState.obstacles.push({
+      type,
+      x: canvas.width / 2,
+      y: -50,
+      gapX,
+      gapWidth,
+      height: 20,
+      vx: gateSpeed,
+      radius: 40,
+    });
   } else {
     const radius = 30 + Math.random() * 9;
     gameState.obstacles.push({ type, x, y: -60, radius });
@@ -243,7 +265,7 @@ function spawnObstacle() {
 
 function checkObstacleCollision(player, obs) {
   const boatRadius = player.width * 0.42;
-  if (obs.type === "wood") {
+  if (obs.type === "wood" || obs.type === "log") {
     const halfW = obs.width / 2;
     const halfH = obs.height / 2;
     const closestX = Math.max(obs.x - halfW, Math.min(player.x, obs.x + halfW));
@@ -251,6 +273,16 @@ function checkObstacleCollision(player, obs) {
     const dx = player.x - closestX;
     const dy = player.y - closestY;
     return dx * dx + dy * dy < boatRadius * boatRadius;
+  }
+
+  if (obs.type === "gate") {
+    const halfH = obs.height / 2;
+    if (player.y + boatRadius < obs.y - halfH || player.y - boatRadius > obs.y + halfH) {
+      return false;
+    }
+    const gapLeft = obs.gapX - obs.gapWidth / 2;
+    const gapRight = obs.gapX + obs.gapWidth / 2;
+    return player.x - boatRadius < gapLeft || player.x + boatRadius > gapRight;
   }
 
   const dx = player.x - obs.x;
@@ -262,6 +294,28 @@ function checkObstacleCollision(player, obs) {
 function drawObstacles() {
   for (const obs of gameState.obstacles) {
     ctx.save();
+
+    if (obs.type === "gate") {
+      const halfH = obs.height / 2;
+      const gapLeft = obs.gapX - obs.gapWidth / 2;
+      const gapRight = obs.gapX + obs.gapWidth / 2;
+
+      // Left & right gate barriers
+      ctx.fillStyle = "#dc2626";
+      ctx.fillRect(BANK_WIDTH, obs.y - halfH, gapLeft - BANK_WIDTH, obs.height);
+      ctx.fillRect(gapRight, obs.y - halfH, canvas.width - BANK_WIDTH - gapRight, obs.height);
+
+      // Gate posts flanking the wide opening
+      ctx.fillStyle = "#fef08a";
+      ctx.beginPath();
+      ctx.arc(gapLeft, obs.y, 10, 0, Math.PI * 2);
+      ctx.arc(gapRight, obs.y, 10, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+      continue;
+    }
+
     ctx.translate(obs.x, obs.y);
 
     if (obs.type === "rock") {
@@ -287,6 +341,24 @@ function drawObstacles() {
       ctx.beginPath();
       ctx.moveTo(-halfW + 4, 0);
       ctx.lineTo(halfW - 4, 0);
+      ctx.stroke();
+    } else if (obs.type === "log") {
+      const halfW = obs.width / 2;
+      const halfH = obs.height / 2;
+      ctx.fillStyle = "#78350f";
+      ctx.beginPath();
+      ctx.roundRect(-halfW, -halfH, obs.width, obs.height, 8);
+      ctx.fill();
+
+      ctx.strokeStyle = "#451a03";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(-halfW + 10, -3);
+      ctx.lineTo(halfW - 10, -3);
+      ctx.moveTo(-halfW + 16, 4);
+      ctx.lineTo(halfW - 14, 4);
       ctx.stroke();
     } else {
       ctx.fillStyle = "#eab308";
@@ -355,7 +427,7 @@ function updatePlaying(dt) {
   gameState.distance += gameState.speed * 0.5 * dt;
   gameState.elapsedSeconds += dt;
 
-  // Spawn and update stationary river obstacles
+  // Spawn and update river obstacles
   gameState.obstacleSpawnTimer -= dt;
   if (gameState.obstacleSpawnTimer <= 0) {
     spawnObstacle();
@@ -367,6 +439,24 @@ function updatePlaying(dt) {
   for (let i = gameState.obstacles.length - 1; i >= 0; i--) {
     const obs = gameState.obstacles[i];
     obs.y += scrollDelta;
+
+    if (obs.type === "log") {
+      obs.x += obs.vx * dt;
+      const minLogX = BANK_WIDTH + obs.width / 2 + 8;
+      const maxLogX = canvas.width - BANK_WIDTH - obs.width / 2 - 8;
+      if (obs.x < minLogX || obs.x > maxLogX) {
+        obs.vx *= -1;
+        obs.x = Math.max(minLogX, Math.min(maxLogX, obs.x));
+      }
+    } else if (obs.type === "gate") {
+      obs.gapX += obs.vx * dt;
+      const minGapX = BANK_WIDTH + obs.gapWidth / 2 + 24;
+      const maxGapX = canvas.width - BANK_WIDTH - obs.gapWidth / 2 - 24;
+      if (obs.gapX < minGapX || obs.gapX > maxGapX) {
+        obs.vx *= -1;
+        obs.gapX = Math.max(minGapX, Math.min(maxGapX, obs.gapX));
+      }
+    }
 
     if (checkObstacleCollision(player, obs)) {
       endGame();
