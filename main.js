@@ -116,23 +116,39 @@ function endGame() {
 function drawWaterBackground() {
   const { width, height } = canvas;
 
-  // Base river gradient
-  const waterGrad = ctx.createLinearGradient(0, 0, 0, height);
-  waterGrad.addColorStop(0, "#0b3b5c");
-  waterGrad.addColorStop(1, "#062338");
+  // Blue river gradient
+  const waterGrad = ctx.createLinearGradient(0, 0, width, 0);
+  waterGrad.addColorStop(0, "#0369a1");
+  waterGrad.addColorStop(0.5, "#0284c7");
+  waterGrad.addColorStop(1, "#0369a1");
   ctx.fillStyle = waterGrad;
   ctx.fillRect(0, 0, width, height);
 
   // Riverbanks on left and right
-  ctx.fillStyle = "#164e3a";
+  ctx.fillStyle = "#15803d";
   ctx.fillRect(0, 0, BANK_WIDTH, height);
   ctx.fillRect(width - BANK_WIDTH, 0, BANK_WIDTH, height);
 
-  ctx.fillStyle = "#22c55e33";
-  ctx.fillRect(BANK_WIDTH - 6, 0, 6, height);
-  ctx.fillRect(width - BANK_WIDTH, 0, 6, height);
+  // Sandy shoreline edge
+  ctx.fillStyle = "#d97706";
+  ctx.fillRect(BANK_WIDTH - 8, 0, 8, height);
+  ctx.fillRect(width - BANK_WIDTH, 0, 8, height);
 
-  // Scrolling lane markers
+  // Animated riverbank details (scrolling trees/shrubs)
+  const bankStep = 110;
+  const bankOffset = gameState.scrollOffset % bankStep;
+  for (let y = -bankStep + bankOffset; y < height + bankStep; y += bankStep) {
+    ctx.fillStyle = "#166534";
+    ctx.beginPath();
+    ctx.arc(24, y, 14, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(width - 24, y + 45, 14, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Simple racing track: lane dividers
   const laneCount = 4;
   const playableWidth = width - BANK_WIDTH * 2;
   const laneWidth = playableWidth / laneCount;
@@ -141,7 +157,7 @@ function drawWaterBackground() {
   const patternStep = dashLength + dashGap;
   const offset = gameState.scrollOffset % patternStep;
 
-  ctx.strokeStyle = "rgba(186, 230, 253, 0.22)";
+  ctx.strokeStyle = "rgba(224, 242, 254, 0.35)";
   ctx.lineWidth = 3;
   ctx.setLineDash([dashLength, dashGap]);
 
@@ -155,17 +171,40 @@ function drawWaterBackground() {
 
   ctx.setLineDash([]);
 
-  // Subtle scrolling water ripples
-  const rippleStep = 90;
-  const rippleOffset = (gameState.scrollOffset * 0.85) % rippleStep;
-  ctx.strokeStyle = "rgba(125, 211, 252, 0.1)";
+  // Track edge racing buoys
+  const buoyStep = 120;
+  const buoyOffset = gameState.scrollOffset % buoyStep;
+  for (let y = -buoyStep + buoyOffset; y < height + buoyStep; y += buoyStep) {
+    ctx.fillStyle = "#ef4444";
+    ctx.beginPath();
+    ctx.arc(BANK_WIDTH + 10, y, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(BANK_WIDTH + 10, y, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#ef4444";
+    ctx.beginPath();
+    ctx.arc(width - BANK_WIDTH - 10, y, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(width - BANK_WIDTH - 10, y, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Animated water ripples
+  const rippleStep = 85;
+  const rippleOffset = (gameState.scrollOffset * 0.9) % rippleStep;
+  ctx.strokeStyle = "rgba(224, 242, 254, 0.18)";
   ctx.lineWidth = 2;
   for (let y = -rippleStep + rippleOffset; y < height + rippleStep; y += rippleStep) {
     for (let lane = 0; lane < laneCount; lane++) {
       const rx = BANK_WIDTH + laneWidth * (lane + 0.5) + ((lane % 2 === 0 ? 1 : -1) * 14);
       ctx.beginPath();
-      ctx.moveTo(rx - 14, y);
-      ctx.quadraticCurveTo(rx, y - 5, rx + 14, y);
+      ctx.moveTo(rx - 16, y);
+      ctx.quadraticCurveTo(rx, y - 6, rx + 16, y);
       ctx.stroke();
     }
   }
