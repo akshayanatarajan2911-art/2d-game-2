@@ -80,6 +80,13 @@ const keys = {
   boost: false,
 };
 
+const p2Keys = {
+  left: false,
+  right: false,
+  up: false,
+  down: false,
+};
+
 const gameState = {
   mode: "start", // "start" | "playing" | "paused" | "gameover" | "victory"
   difficulty: "calm",
@@ -109,12 +116,22 @@ const gameState = {
   targets: [],
   targetsCollected: 0,
   player: {
-    x: canvas.width / 2,
+    x: canvas.width / 2 - 40,
     y: canvas.height - 110,
-    width: 34,
-    height: 64,
+    width: 32,
+    height: 60,
     vx: 0,
     tilt: 0,
+    color: "#06b6d4",
+  },
+  player2: {
+    x: canvas.width / 2 + 40,
+    y: canvas.height - 110,
+    width: 32,
+    height: 60,
+    vx: 0,
+    tilt: 0,
+    color: "#f97316",
   },
 };
 
@@ -137,7 +154,9 @@ function updateHud() {
   scoreValue.textContent = `${Math.floor(gameState.score)}`;
   distanceValue.textContent = `${Math.floor(gameState.distance)} / ${gameState.finishDistance} m`;
   speedValue.textContent = `${Math.round(gameState.speed)} kt`;
-  targetsValue.textContent = `${gameState.targetsCollected} / 2`;
+  const tA = gameState.targets[0]?.collected ? "✓" : "○";
+  const tB = gameState.targets[1]?.collected ? "✓" : "○";
+  targetsValue.textContent = `A:${tA} B:${tB}`;
   checkpointValue.textContent = `${Math.max(0, gameState.checkpointTimeLeft).toFixed(1)}s`;
   timeValue.textContent = formatTime(gameState.elapsedSeconds);
 }
@@ -181,10 +200,14 @@ function resetRun() {
   gameState.obstacleSpawnTimer = 0.6;
   gameState.targets = createTargets();
   gameState.targetsCollected = 0;
-  gameState.player.x = canvas.width / 2;
+  gameState.player.x = canvas.width / 2 - 40;
   gameState.player.y = canvas.height - 110;
   gameState.player.vx = 0;
   gameState.player.tilt = 0;
+  gameState.player2.x = canvas.width / 2 + 40;
+  gameState.player2.y = canvas.height - 110;
+  gameState.player2.vx = 0;
+  gameState.player2.tilt = 0;
   // Update heavy rain, splashes, and lightning
   for (const drop of gameState.rainDrops) {
     drop.x -= 110 * dt;
@@ -1212,11 +1235,12 @@ function updatePlaying(dt) {
     gameState.checkpointBannerTimer = 1.6;
   }
 
-  // Collect targets
+  // Separate target tracking: Boat 1 collects Target A, Boat 2 collects Target B
   for (const target of gameState.targets) {
     if (target.collected || target.screenX === undefined || target.screenY === undefined) continue;
-    const dx = player.x - target.screenX;
-    const dy = player.y - target.screenY;
+    const collector = target.id === "A" ? player : player2;
+    const dx = collector.x - target.screenX;
+    const dy = collector.y - target.screenY;
     if (dx * dx + dy * dy < 36 * 36) {
       target.collected = true;
       gameState.targetsCollected += 1;
@@ -1313,7 +1337,7 @@ function updatePlaying(dt) {
       }
     }
 
-    if (checkObstacleCollision(player, obs)) {
+    if (checkObstacleCollision(player, obs) || checkObstacleCollision(player2, obs)) {
       endGame();
       return;
     }
@@ -1372,34 +1396,33 @@ function updatePlaying(dt) {
   updateHud();
 }
 
-function drawBoat() {
-  const { player } = gameState;
+function drawBoat(boat) {
   ctx.save();
-  ctx.translate(player.x, player.y);
-  ctx.rotate(player.tilt);
+  ctx.translate(boat.x, boat.y);
+  ctx.rotate(boat.tilt);
 
   // Wake trail
   ctx.fillStyle = keys.boost ? "rgba(34, 211, 238, 0.38)" : "rgba(186, 230, 253, 0.22)";
   ctx.beginPath();
-  ctx.moveTo(-10, player.height / 2 - 4);
-  ctx.lineTo(10, player.height / 2 - 4);
-  ctx.lineTo(16, player.height / 2 + (keys.boost ? 34 : 20));
-  ctx.lineTo(-16, player.height / 2 + (keys.boost ? 34 : 20));
+  ctx.moveTo(-10, boat.height / 2 - 4);
+  ctx.lineTo(10, boat.height / 2 - 4);
+  ctx.lineTo(16, boat.height / 2 + (keys.boost ? 34 : 20));
+  ctx.lineTo(-16, boat.height / 2 + (keys.boost ? 34 : 20));
   ctx.closePath();
   ctx.fill();
 
   // Boat hull
   ctx.fillStyle = "#f8fafc";
   ctx.beginPath();
-  ctx.moveTo(0, -player.height / 2);
-  ctx.quadraticCurveTo(player.width / 2, -6, player.width / 2 - 2, player.height / 2);
-  ctx.lineTo(-player.width / 2 + 2, player.height / 2);
-  ctx.quadraticCurveTo(-player.width / 2, -6, 0, -player.height / 2);
+  ctx.moveTo(0, -boat.height / 2);
+  ctx.quadraticCurveTo(boat.width / 2, -6, boat.width / 2 - 2, boat.height / 2);
+  ctx.lineTo(-boat.width / 2 + 2, boat.height / 2);
+  ctx.quadraticCurveTo(-boat.width / 2, -6, 0, -boat.height / 2);
   ctx.closePath();
   ctx.fill();
 
   // Accent stripe & cockpit
-  ctx.fillStyle = "#06b6d4";
+  ctx.fillStyle = boat.color || "#06b6d4";
   ctx.fillRect(-6, -12, 12, 28);
   ctx.fillStyle = "#0f172a";
   ctx.fillRect(-4, -6, 8, 14);
@@ -1474,7 +1497,8 @@ function gameLoop(timestamp) {
     drawFinishLine();
     drawTargets();
     drawObstacles();
-    drawBoat();
+    drawBoat(gameState.player);
+    drawBoat(gameState.player2);
     drawWeatherEffects();
     drawCheckpointBanner();
   }
@@ -1496,13 +1520,18 @@ difficultyButtons.forEach((btn) => {
   });
 });
 
-// Keyboard controls
+// Keyboard controls (Boat 1: WASD + Space, Boat 2: Arrow keys)
 function setKeyState(code, isPressed) {
-  if (code === "ArrowLeft" || code === "KeyA") keys.left = isPressed;
-  if (code === "ArrowRight" || code === "KeyD") keys.right = isPressed;
-  if (code === "ArrowUp" || code === "KeyW") keys.up = isPressed;
-  if (code === "ArrowDown" || code === "KeyS") keys.down = isPressed;
+  if (code === "KeyA") keys.left = isPressed;
+  if (code === "KeyD") keys.right = isPressed;
+  if (code === "KeyW") keys.up = isPressed;
+  if (code === "KeyS") keys.down = isPressed;
   if (code === "Space") keys.boost = isPressed;
+
+  if (code === "ArrowLeft") p2Keys.left = isPressed;
+  if (code === "ArrowRight") p2Keys.right = isPressed;
+  if (code === "ArrowUp") p2Keys.up = isPressed;
+  if (code === "ArrowDown") p2Keys.down = isPressed;
 }
 
 window.addEventListener("keydown", (event) => {
@@ -1532,6 +1561,10 @@ window.addEventListener("blur", () => {
   keys.up = false;
   keys.down = false;
   keys.boost = false;
+  p2Keys.left = false;
+  p2Keys.right = false;
+  p2Keys.up = false;
+  p2Keys.down = false;
 });
 
 // Button wiring
