@@ -154,33 +154,69 @@ function drawWaterBackground() {
   }
 
   ctx.setLineDash([]);
+
+  // Subtle scrolling water ripples
+  const rippleStep = 90;
+  const rippleOffset = (gameState.scrollOffset * 0.85) % rippleStep;
+  ctx.strokeStyle = "rgba(125, 211, 252, 0.1)";
+  ctx.lineWidth = 2;
+  for (let y = -rippleStep + rippleOffset; y < height + rippleStep; y += rippleStep) {
+    for (let lane = 0; lane < laneCount; lane++) {
+      const rx = BANK_WIDTH + laneWidth * (lane + 0.5) + ((lane % 2 === 0 ? 1 : -1) * 14);
+      ctx.beginPath();
+      ctx.moveTo(rx - 14, y);
+      ctx.quadraticCurveTo(rx, y - 5, rx + 14, y);
+      ctx.stroke();
+    }
+  }
 }
 
 function updatePlaying(dt) {
   const { player } = gameState;
   const steerInput = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
-  const throttleInput = (keys.up ? 1 : 0) - (keys.down ? 1 : 0);
 
-  // Horizontal steering
-  const steerSpeed = 290;
-  player.vx = steerInput * steerSpeed;
+  // Smooth horizontal steering with inertia & banking tilt
+  const maxSteerSpeed = 310;
+  const targetVx = steerInput * maxSteerSpeed;
+  const steerAccel = steerInput !== 0 ? 10 : 7;
+  player.vx += (targetVx - player.vx) * Math.min(1, dt * steerAccel);
   player.x += player.vx * dt;
-  player.tilt = steerInput * 0.14;
+
+  const targetTilt = (player.vx / maxSteerSpeed) * 0.18;
+  player.tilt += (targetTilt - player.tilt) * Math.min(1, dt * 12);
 
   // Clamp boat inside riverbanks
   const minX = BANK_WIDTH + player.width / 2 + 6;
   const maxX = canvas.width - BANK_WIDTH - player.width / 2 - 6;
-  player.x = Math.max(minX, Math.min(maxX, player.x));
+  if (player.x <= minX) {
+    player.x = minX;
+    player.vx = Math.max(0, player.vx);
+  } else if (player.x >= maxX) {
+    player.x = maxX;
+    player.vx = Math.min(0, player.vx);
+  }
 
-  // Throttle & boost
-  const minSpeed = gameState.baseSpeed * 0.65;
-  const maxSpeed = gameState.baseSpeed * (keys.boost ? 1.8 : 1.35);
-  const targetSpeed = keys.boost
-    ? maxSpeed
-    : gameState.baseSpeed + throttleInput * (gameState.baseSpeed * 0.35);
+  // Smooth acceleration, braking, and water drag
+  const minSpeed = gameState.baseSpeed * 0.55;
+  const maxSpeed = gameState.baseSpeed * (keys.boost ? 1.85 : 1.4);
 
-  gameState.speed += (targetSpeed - gameState.speed) * Math.min(1, dt * 6);
+  if (keys.boost) {
+    gameState.speed += (maxSpeed - gameState.speed) * Math.min(1, dt * 5.5);
+  } else if (keys.up) {
+    gameState.speed += (maxSpeed - gameState.speed) * Math.min(1, dt * 3.5);
+  } else if (keys.down) {
+    gameState.speed += (minSpeed - gameState.speed) * Math.min(1, dt * 6.0);
+  } else {
+    // Gentle coasting back toward baseSpeed
+    gameState.speed += (gameState.baseSpeed - gameState.speed) * Math.min(1, dt * 2.2);
+  }
+
   gameState.speed = Math.max(minSpeed, Math.min(maxSpeed, gameState.speed));
+
+  // Subtle vertical surge based on speed ratio
+  const speedRatio = (gameState.speed - gameState.baseSpeed) / gameState.baseSpeed;
+  const targetY = canvas.height - 110 - speedRatio * 18;
+  player.y += (targetY - player.y) * Math.min(1, dt * 6);
 
   gameState.scrollOffset += gameState.speed * 7 * dt;
   gameState.distance += gameState.speed * 0.5 * dt;
