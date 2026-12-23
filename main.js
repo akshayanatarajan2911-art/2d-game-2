@@ -333,7 +333,19 @@ function drawCheckpointBanner() {
 }
 
 function spawnObstacle() {
-  const types = ["rock", "wood", "island", "log", "gate", "barrel", "crate", "spinner"];
+  const types = [
+    "rock",
+    "wood",
+    "island",
+    "log",
+    "gate",
+    "barrel",
+    "crate",
+    "spinner",
+    "bridge",
+    "timedGate",
+    "narrowPassage",
+  ];
   const type = types[Math.floor(Math.random() * types.length)];
   const spawnWorldY = gameState.scrollOffset + canvas.height + 50;
   const geom = getRiverGeometry(spawnWorldY);
@@ -399,6 +411,44 @@ function spawnObstacle() {
     const radius = 30;
     const angularVelocity = (Math.random() < 0.5 ? -1 : 1) * (2.2 + Math.random() * 1.4);
     gameState.obstacles.push({ type, x, y: -50, radius, angle: 0, angularVelocity });
+  } else if (type === "bridge") {
+    const length = 150 + Math.random() * 30;
+    const thickness = 16;
+    const angularVelocity = (Math.random() < 0.5 ? -1 : 1) * (1.1 + Math.random() * 0.6);
+    gameState.obstacles.push({
+      type,
+      x: geom.riverCenter,
+      y: -70,
+      length,
+      thickness,
+      angle: Math.random() * Math.PI,
+      angularVelocity,
+      radius: length * 0.5,
+    });
+  } else if (type === "timedGate") {
+    gameState.obstacles.push({
+      type,
+      x: geom.riverCenter,
+      y: -50,
+      height: 22,
+      timer: Math.random() * 2.6,
+      cycleDuration: 2.6,
+      isOpen: true,
+      radius: 40,
+    });
+  } else if (type === "narrowPassage") {
+    const gapWidth = 76 + Math.random() * 14;
+    const gapX =
+      geom.leftEdge + gapWidth / 2 + 28 + Math.random() * Math.max(10, geom.rightEdge - geom.leftEdge - gapWidth - 56);
+    gameState.obstacles.push({
+      type,
+      x: geom.riverCenter,
+      y: -60,
+      gapX,
+      gapWidth,
+      height: 44,
+      radius: 45,
+    });
   } else {
     const radius = 30 + Math.random() * 9;
     gameState.obstacles.push({ type, x, y: -60, radius });
@@ -417,7 +467,7 @@ function checkObstacleCollision(player, obs) {
     return dx * dx + dy * dy < boatRadius * boatRadius;
   }
 
-  if (obs.type === "gate") {
+  if (obs.type === "gate" || obs.type === "narrowPassage") {
     const halfH = obs.height / 2;
     if (player.y + boatRadius < obs.y - halfH || player.y - boatRadius > obs.y + halfH) {
       return false;
@@ -425,6 +475,28 @@ function checkObstacleCollision(player, obs) {
     const gapLeft = obs.gapX - obs.gapWidth / 2;
     const gapRight = obs.gapX + obs.gapWidth / 2;
     return player.x - boatRadius < gapLeft || player.x + boatRadius > gapRight;
+  }
+
+  if (obs.type === "timedGate") {
+    if (obs.isOpen) return false;
+    const halfH = obs.height / 2;
+    return !(player.y + boatRadius < obs.y - halfH || player.y - boatRadius > obs.y + halfH);
+  }
+
+  if (obs.type === "bridge") {
+    const dx = player.x - obs.x;
+    const dy = player.y - obs.y;
+    const cos = Math.cos(-obs.angle);
+    const sin = Math.sin(-obs.angle);
+    const localX = dx * cos - dy * sin;
+    const localY = dx * sin + dy * cos;
+    const halfL = obs.length / 2;
+    const halfT = obs.thickness / 2;
+    const closestX = Math.max(-halfL, Math.min(localX, halfL));
+    const closestY = Math.max(-halfT, Math.min(localY, halfT));
+    const distX = localX - closestX;
+    const distY = localY - closestY;
+    return distX * distX + distY * distY < boatRadius * boatRadius;
   }
 
   const dx = player.x - obs.x;
@@ -437,20 +509,39 @@ function drawObstacles() {
   for (const obs of gameState.obstacles) {
     ctx.save();
 
-    if (obs.type === "gate") {
+    if (obs.type === "gate" || obs.type === "narrowPassage") {
       const halfH = obs.height / 2;
       const gapLeft = obs.gapX - obs.gapWidth / 2;
       const gapRight = obs.gapX + obs.gapWidth / 2;
 
-      ctx.fillStyle = "#dc2626";
+      ctx.fillStyle = obs.type === "gate" ? "#dc2626" : "#475569";
       ctx.fillRect(BANK_WIDTH, obs.y - halfH, gapLeft - BANK_WIDTH, obs.height);
       ctx.fillRect(gapRight, obs.y - halfH, canvas.width - BANK_WIDTH - gapRight, obs.height);
 
-      ctx.fillStyle = "#fef08a";
+      ctx.fillStyle = obs.type === "gate" ? "#fef08a" : "#94a3b8";
       ctx.beginPath();
       ctx.arc(gapLeft, obs.y, 10, 0, Math.PI * 2);
       ctx.arc(gapRight, obs.y, 10, 0, Math.PI * 2);
       ctx.fill();
+
+      ctx.restore();
+      continue;
+    }
+
+    if (obs.type === "timedGate") {
+      const halfH = obs.height / 2;
+      ctx.fillStyle = obs.isOpen ? "rgba(34, 197, 94, 0.25)" : "#dc2626";
+      ctx.fillRect(BANK_WIDTH, obs.y - halfH, canvas.width - BANK_WIDTH * 2, obs.height);
+
+      ctx.strokeStyle = obs.isOpen ? "#22c55e" : "#fca5a5";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(BANK_WIDTH, obs.y - halfH, canvas.width - BANK_WIDTH * 2, obs.height);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "700 12px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(obs.isOpen ? "GATE OPEN" : "GATE CLOSED", canvas.width / 2, obs.y);
 
       ctx.restore();
       continue;
@@ -539,6 +630,18 @@ function drawObstacles() {
       ctx.fillStyle = "#78350f";
       ctx.beginPath();
       ctx.arc(0, 0, 9, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (obs.type === "bridge") {
+      ctx.rotate(obs.angle || 0);
+      ctx.fillStyle = "#78350f";
+      ctx.fillRect(-obs.length / 2, -obs.thickness / 2, obs.length, obs.thickness);
+      ctx.strokeStyle = "#fde047";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-obs.length / 2, -obs.thickness / 2, obs.length, obs.thickness);
+
+      ctx.fillStyle = "#334155";
+      ctx.beginPath();
+      ctx.arc(0, 0, 10, 0, Math.PI * 2);
       ctx.fill();
     } else {
       ctx.fillStyle = "#eab308";
@@ -687,8 +790,11 @@ function updatePlaying(dt) {
       const obsWorldY = gameState.scrollOffset + (canvas.height - obs.y);
       obs.x += getWaterCurrent(obsWorldY) * 0.65 * dt;
       obs.angle += 0.7 * dt;
-    } else if (obs.type === "spinner") {
+    } else if (obs.type === "spinner" || obs.type === "bridge") {
       obs.angle += obs.angularVelocity * dt;
+    } else if (obs.type === "timedGate") {
+      obs.timer = (obs.timer + dt) % obs.cycleDuration;
+      obs.isOpen = obs.timer < obs.cycleDuration * 0.55;
     }
 
     if (checkObstacleCollision(player, obs)) {
