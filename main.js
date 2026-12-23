@@ -29,6 +29,8 @@ const victoryTitle = document.getElementById("victory-title");
 const victorySubtitle = document.getElementById("victory-subtitle");
 const victoryScore = document.getElementById("victory-score");
 const victoryTime = document.getElementById("victory-time");
+const victoryBonus = document.getElementById("victory-bonus");
+const victoryRank = document.getElementById("victory-rank");
 const difficultyButtons = document.querySelectorAll(".difficulty-btn");
 
 const DIFFICULTY_SPEEDS = {
@@ -193,21 +195,37 @@ function endGame() {
 function winGame() {
   const parTime = PAR_TIMES[gameState.difficulty] ?? PAR_TIMES.calm;
   const quickBonus = Math.max(0, Math.round((parTime - gameState.elapsedSeconds) * 25));
-  gameState.score += 500 + quickBonus;
+  const multipliers = { calm: 1.0, rapids: 1.25, storm: 1.5 };
+  const mult = multipliers[gameState.difficulty] ?? 1.0;
+
+  gameState.score = Math.round((gameState.score + 500 + quickBonus) * mult);
   updateHud();
+
+  const rank =
+    gameState.elapsedSeconds <= parTime * 0.75
+      ? "S"
+      : gameState.elapsedSeconds <= parTime
+        ? "A"
+        : "B";
 
   if (gameState.difficulty === "calm") {
     victoryEyebrow.textContent = "EASY MODE COMPLETE";
     victoryTitle.textContent = "CALM WATERS MASTERED!";
-    victorySubtitle.textContent = `Quick-completion bonus: +${quickBonus} pts! Try Rapids or Storm next.`;
+    victorySubtitle.textContent = "You completed Easy Mode! Try Rapids (Medium) next.";
+  } else if (gameState.difficulty === "rapids") {
+    victoryEyebrow.textContent = "MEDIUM MODE COMPLETE";
+    victoryTitle.textContent = "RAPIDS CONQUERED!";
+    victorySubtitle.textContent = "You mastered Medium Mode! Ready for Storm?";
   } else {
-    victoryEyebrow.textContent = "FINISH LINE CROSSED";
-    victoryTitle.textContent = "VICTORY!";
-    victorySubtitle.textContent = `You conquered the river sprint! Quick-completion bonus: +${quickBonus} pts.`;
+    victoryEyebrow.textContent = "HARD MODE COMPLETE";
+    victoryTitle.textContent = "STORM CHAMPION!";
+    victorySubtitle.textContent = "You conquered the toughest river sprint!";
   }
 
   victoryScore.textContent = `${Math.floor(gameState.score)}`;
   victoryTime.textContent = formatTime(gameState.elapsedSeconds);
+  victoryBonus.textContent = `+${quickBonus} (${mult}x)`;
+  victoryRank.textContent = rank;
   setScreen("victory");
 }
 
@@ -386,12 +404,18 @@ function drawFinishLine() {
   const pixelsPerMeter = 14;
   const finishY = gameState.player.y - remaining * pixelsPerMeter;
 
-  if (finishY < -40 || finishY > canvas.height + 40) return;
+  if (finishY < -80 || finishY > canvas.height + 80) return;
 
   const trackWidth = canvas.width - BANK_WIDTH * 2;
   const squareSize = 20;
   const cols = Math.ceil(trackWidth / squareSize);
 
+  // Unique finish area: glowing harbor zone behind finish line
+  ctx.save();
+  ctx.fillStyle = "rgba(34, 211, 238, 0.18)";
+  ctx.fillRect(BANK_WIDTH, finishY - 60, trackWidth, 100);
+
+  // Checkered finish line
   for (let r = 0; r < 2; r++) {
     for (let c = 0; c < cols; c++) {
       ctx.fillStyle = (r + c) % 2 === 0 ? "#ffffff" : "#0f172a";
@@ -403,6 +427,19 @@ function drawFinishLine() {
       );
     }
   }
+
+  // Finish arch banner
+  ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+  ctx.fillRect(canvas.width / 2 - 110, finishY - 42, 220, 28);
+  ctx.strokeStyle = "#fbbf24";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(canvas.width / 2 - 110, finishY - 42, 220, 28);
+  ctx.fillStyle = "#fbbf24";
+  ctx.font = "800 14px Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("FINISH HARBOR", canvas.width / 2, finishY - 28);
+  ctx.restore();
 }
 
 function drawCheckpointBanner() {
