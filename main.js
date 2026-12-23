@@ -16,12 +16,20 @@ const playAgainBtn = document.getElementById("play-again-btn");
 const distanceValue = document.getElementById("distance-value");
 const speedValue = document.getElementById("speed-value");
 const timeValue = document.getElementById("time-value");
+const difficultyButtons = document.querySelectorAll(".difficulty-btn");
+
+const DIFFICULTY_SPEEDS = {
+  calm: 24,
+  rapids: 34,
+  storm: 46,
+};
 
 const gameState = {
   mode: "start", // "start" | "playing" | "paused" | "gameover"
+  difficulty: "calm",
   scrollOffset: 0,
   distance: 0,
-  speed: 24,
+  speed: DIFFICULTY_SPEEDS.calm,
   elapsedSeconds: 0,
   lastTimestamp: 0,
 };
@@ -48,7 +56,7 @@ function updateHud() {
 
 function resetRun() {
   gameState.distance = 0;
-  gameState.speed = 24;
+  gameState.speed = DIFFICULTY_SPEEDS[gameState.difficulty] ?? DIFFICULTY_SPEEDS.calm;
   gameState.elapsedSeconds = 0;
   updateHud();
 }
@@ -116,6 +124,21 @@ function gameLoop(timestamp) {
   drawWaterBackground();
   requestAnimationFrame(gameLoop);
 }
+
+// Difficulty selection
+difficultyButtons.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const selected = btn.dataset.difficulty;
+    if (!selected) return;
+
+    gameState.difficulty = selected;
+    difficultyButtons.forEach((other) => {
+      const isActive = other === btn;
+      other.classList.toggle("active", isActive);
+      other.setAttribute("aria-pressed", String(isActive));
+    });
+  });
+});
 
 // Button wiring
 startBtn.addEventListener("click", () => {

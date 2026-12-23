@@ -36,18 +36,50 @@
 
     <!-- Start Screen Overlay -->
     <section id="start-screen" class="overlay">
-      <div class="overlay-card">
+      <div class="overlay-card home-card">
         <p class="eyebrow">ARCADE WATER RACER</p>
-        <h1>BOAT SPRINT</h1>
+        <h1 class="game-title">BOAT SPRINT</h1>
         <p class="subtitle">
           Steer through river lanes, dodge buoys and rocks, and ride the boost wakes to the finish.
         </p>
-        <div class="controls-hint">
-          <span><strong>A / D</strong> or <strong>← / →</strong> Steer</span>
-          <span><strong>W / S</strong> or <strong>↑ / ↓</strong> Throttle</span>
-          <span><strong>Space</strong> Boost</span>
+
+        <div class="difficulty-section">
+          <span class="section-label">SELECT DIFFICULTY</span>
+          <div class="difficulty-options" role="radiogroup" aria-label="Difficulty">
+            <button type="button" class="difficulty-btn active" data-difficulty="calm" aria-pressed="true">
+              <span class="diff-name">Calm</span>
+              <span class="diff-desc">Steady current</span>
+            </button>
+            <button type="button" class="difficulty-btn" data-difficulty="rapids" aria-pressed="false">
+              <span class="diff-name">Rapids</span>
+              <span class="diff-desc">Fast &amp; brisk</span>
+            </button>
+            <button type="button" class="difficulty-btn" data-difficulty="storm" aria-pressed="false">
+              <span class="diff-name">Storm</span>
+              <span class="diff-desc">High-speed chaos</span>
+            </button>
+          </div>
         </div>
-        <button id="start-btn" class="primary-btn" type="button">Start Sprint</button>
+
+        <div class="instructions-panel">
+          <span class="section-label">INSTRUCTIONS</span>
+          <div class="controls-hint">
+            <div class="control-row">
+              <span class="keys"><kbd>A</kbd> <kbd>D</kbd> or <kbd>←</kbd> <kbd>→</kbd></span>
+              <span>Steer boat</span>
+            </div>
+            <div class="control-row">
+              <span class="keys"><kbd>W</kbd> <kbd>S</kbd> or <kbd>↑</kbd> <kbd>↓</kbd></span>
+              <span>Throttle</span>
+            </div>
+            <div class="control-row">
+              <span class="keys"><kbd>Space</kbd></span>
+              <span>Wake boost</span>
+            </div>
+          </div>
+        </div>
+
+        <button id="start-btn" class="primary-btn start-btn" type="button">Start Sprint</button>
       </div>
     </section>
 
