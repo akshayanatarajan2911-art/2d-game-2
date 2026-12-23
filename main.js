@@ -16,6 +16,8 @@ const playAgainBtn = document.getElementById("play-again-btn");
 const distanceValue = document.getElementById("distance-value");
 const speedValue = document.getElementById("speed-value");
 const timeValue = document.getElementById("time-value");
+const finalDistance = document.getElementById("final-distance");
+const finalTime = document.getElementById("final-time");
 const difficultyButtons = document.querySelectorAll(".difficulty-btn");
 
 const DIFFICULTY_SPEEDS = {
@@ -24,14 +26,34 @@ const DIFFICULTY_SPEEDS = {
   storm: 46,
 };
 
+const BANK_WIDTH = 56;
+
+const keys = {
+  left: false,
+  right: false,
+  up: false,
+  down: false,
+  boost: false,
+};
+
 const gameState = {
   mode: "start", // "start" | "playing" | "paused" | "gameover"
   difficulty: "calm",
   scrollOffset: 0,
   distance: 0,
   speed: DIFFICULTY_SPEEDS.calm,
+  baseSpeed: DIFFICULTY_SPEEDS.calm,
   elapsedSeconds: 0,
   lastTimestamp: 0,
+  animationFrameId: null,
+  player: {
+    x: canvas.width / 2,
+    y: canvas.height - 110,
+    width: 34,
+    height: 64,
+    vx: 0,
+    tilt: 0,
+  },
 };
 
 function setScreen(mode) {
@@ -55,10 +77,40 @@ function updateHud() {
 }
 
 function resetRun() {
+  const baseSpeed = DIFFICULTY_SPEEDS[gameState.difficulty] ?? DIFFICULTY_SPEEDS.calm;
   gameState.distance = 0;
-  gameState.speed = DIFFICULTY_SPEEDS[gameState.difficulty] ?? DIFFICULTY_SPEEDS.calm;
+  gameState.baseSpeed = baseSpeed;
+  gameState.speed = baseSpeed;
   gameState.elapsedSeconds = 0;
+  gameState.player.x = canvas.width / 2;
+  gameState.player.y = canvas.height - 110;
+  gameState.player.vx = 0;
+  gameState.player.tilt = 0;
   updateHud();
+}
+
+function startGame() {
+  resetRun();
+  setScreen("playing");
+}
+
+function pauseGame() {
+  if (gameState.mode === "playing") {
+    setScreen("paused");
+  }
+}
+
+function resumeGame() {
+  if (gameState.mode === "paused") {
+    gameState.lastTimestamp = performance.now();
+    setScreen("playing");
+  }
+}
+
+function endGame() {
+  finalDistance.textContent = `${Math.floor(gameState.distance)} m`;
+  finalTime.textContent = formatTime(gameState.elapsedSeconds);
+  setScreen("gameover");
 }
 
 function drawWaterBackground() {
@@ -72,18 +124,17 @@ function drawWaterBackground() {
   ctx.fillRect(0, 0, width, height);
 
   // Riverbanks on left and right
-  const bankWidth = 56;
   ctx.fillStyle = "#164e3a";
-  ctx.fillRect(0, 0, bankWidth, height);
-  ctx.fillRect(width - bankWidth, 0, bankWidth, height);
+  ctx.fillRect(0, 0, BANK_WIDTH, height);
+  ctx.fillRect(width - BANK_WIDTH, 0, BANK_WIDTH, height);
 
   ctx.fillStyle = "#22c55e33";
-  ctx.fillRect(bankWidth - 6, 0, 6, height);
-  ctx.fillRect(width - bankWidth, 0, 6, height);
+  ctx.fillRect(BANK_WIDTH - 6, 0, 6, height);
+  ctx.fillRect(width - BANK_WIDTH, 0, 6, height);
 
   // Scrolling lane markers
   const laneCount = 4;
-  const playableWidth = width - bankWidth * 2;
+  const playableWidth = width - BANK_WIDTH * 2;
   const laneWidth = playableWidth / laneCount;
   const dashLength = 34;
   const dashGap = 28;
@@ -95,7 +146,7 @@ function drawWaterBackground() {
   ctx.setLineDash([dashLength, dashGap]);
 
   for (let i = 1; i < laneCount; i++) {
-    const x = bankWidth + laneWidth * i;
+    const x = BANK_WIDTH + laneWidth * i;
     ctx.beginPath();
     ctx.moveTo(x, -patternStep + offset);
     ctx.lineTo(x, height + patternStep);
@@ -103,6 +154,73 @@ function drawWaterBackground() {
   }
 
   ctx.setLineDash([]);
+}
+
+function updatePlaying(dt) {
+  const { player } = gameState;
+  const steerInput = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+  const throttleInput = (keys.up ? 1 : 0) - (keys.down ? 1 : 0);
+
+  // Horizontal steering
+  const steerSpeed = 290;
+  player.vx = steerInput * steerSpeed;
+  player.x += player.vx * dt;
+  player.tilt = steerInput * 0.14;
+
+  // Clamp boat inside riverbanks
+  const minX = BANK_WIDTH + player.width / 2 + 6;
+  const maxX = canvas.width - BANK_WIDTH - player.width / 2 - 6;
+  player.x = Math.max(minX, Math.min(maxX, player.x));
+
+  // Throttle & boost
+  const minSpeed = gameState.baseSpeed * 0.65;
+  const maxSpeed = gameState.baseSpeed * (keys.boost ? 1.8 : 1.35);
+  const targetSpeed = keys.boost
+    ? maxSpeed
+    : gameState.baseSpeed + throttleInput * (gameState.baseSpeed * 0.35);
+
+  gameState.speed += (targetSpeed - gameState.speed) * Math.min(1, dt * 6);
+  gameState.speed = Math.max(minSpeed, Math.min(maxSpeed, gameState.speed));
+
+  gameState.scrollOffset += gameState.speed * 7 * dt;
+  gameState.distance += gameState.speed * 0.5 * dt;
+  gameState.elapsedSeconds += dt;
+  updateHud();
+}
+
+function drawBoat() {
+  const { player } = gameState;
+  ctx.save();
+  ctx.translate(player.x, player.y);
+  ctx.rotate(player.tilt);
+
+  // Wake trail
+  ctx.fillStyle = keys.boost ? "rgba(34, 211, 238, 0.38)" : "rgba(186, 230, 253, 0.22)";
+  ctx.beginPath();
+  ctx.moveTo(-10, player.height / 2 - 4);
+  ctx.lineTo(10, player.height / 2 - 4);
+  ctx.lineTo(16, player.height / 2 + (keys.boost ? 34 : 20));
+  ctx.lineTo(-16, player.height / 2 + (keys.boost ? 34 : 20));
+  ctx.closePath();
+  ctx.fill();
+
+  // Boat hull
+  ctx.fillStyle = "#f8fafc";
+  ctx.beginPath();
+  ctx.moveTo(0, -player.height / 2);
+  ctx.quadraticCurveTo(player.width / 2, -6, player.width / 2 - 2, player.height / 2);
+  ctx.lineTo(-player.width / 2 + 2, player.height / 2);
+  ctx.quadraticCurveTo(-player.width / 2, -6, 0, -player.height / 2);
+  ctx.closePath();
+  ctx.fill();
+
+  // Accent stripe & cockpit
+  ctx.fillStyle = "#06b6d4";
+  ctx.fillRect(-6, -12, 12, 28);
+  ctx.fillStyle = "#0f172a";
+  ctx.fillRect(-4, -6, 8, 14);
+
+  ctx.restore();
 }
 
 function gameLoop(timestamp) {
@@ -113,16 +231,16 @@ function gameLoop(timestamp) {
   gameState.lastTimestamp = timestamp;
 
   if (gameState.mode === "playing") {
-    gameState.scrollOffset += gameState.speed * 7 * dt;
-    gameState.distance += gameState.speed * 0.5 * dt;
-    gameState.elapsedSeconds += dt;
-    updateHud();
+    updatePlaying(dt);
   } else if (gameState.mode === "start") {
     gameState.scrollOffset += 65 * dt;
   }
 
   drawWaterBackground();
-  requestAnimationFrame(gameLoop);
+  if (gameState.mode !== "start") {
+    drawBoat();
+  }
+  gameState.animationFrameId = requestAnimationFrame(gameLoop);
 }
 
 // Difficulty selection
@@ -140,33 +258,50 @@ difficultyButtons.forEach((btn) => {
   });
 });
 
+// Keyboard controls
+function setKeyState(code, isPressed) {
+  if (code === "ArrowLeft" || code === "KeyA") keys.left = isPressed;
+  if (code === "ArrowRight" || code === "KeyD") keys.right = isPressed;
+  if (code === "ArrowUp" || code === "KeyW") keys.up = isPressed;
+  if (code === "ArrowDown" || code === "KeyS") keys.down = isPressed;
+  if (code === "Space") keys.boost = isPressed;
+}
+
+window.addEventListener("keydown", (event) => {
+  if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(event.code)) {
+    event.preventDefault();
+  }
+
+  if (event.code === "Escape" || event.code === "KeyP") {
+    if (gameState.mode === "playing") {
+      pauseGame();
+    } else if (gameState.mode === "paused") {
+      resumeGame();
+    }
+    return;
+  }
+
+  setKeyState(event.code, true);
+});
+
+window.addEventListener("keyup", (event) => {
+  setKeyState(event.code, false);
+});
+
+window.addEventListener("blur", () => {
+  keys.left = false;
+  keys.right = false;
+  keys.up = false;
+  keys.down = false;
+  keys.boost = false;
+});
+
 // Button wiring
-startBtn.addEventListener("click", () => {
-  resetRun();
-  setScreen("playing");
-});
-
-pauseBtn.addEventListener("click", () => {
-  if (gameState.mode === "playing") {
-    setScreen("paused");
-  }
-});
-
-resumeBtn.addEventListener("click", () => {
-  if (gameState.mode === "paused") {
-    setScreen("playing");
-  }
-});
-
-restartBtn.addEventListener("click", () => {
-  resetRun();
-  setScreen("playing");
-});
-
-playAgainBtn.addEventListener("click", () => {
-  resetRun();
-  setScreen("playing");
-});
+startBtn.addEventListener("click", startGame);
+pauseBtn.addEventListener("click", pauseGame);
+resumeBtn.addEventListener("click", resumeGame);
+restartBtn.addEventListener("click", startGame);
+playAgainBtn.addEventListener("click", startGame);
 
 setScreen("start");
-requestAnimationFrame(gameLoop);
+gameState.animationFrameId = requestAnimationFrame(gameLoop);
