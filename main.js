@@ -48,6 +48,12 @@ const FINISH_DISTANCES = {
 };
 
 const CHECKPOINT_INTERVAL = 250;
+const DIFFICULTY_CURRENT_STRENGTH = {
+  calm: 45,
+  rapids: 75,
+  storm: 105,
+};
+
 const BANK_WIDTH = 56;
 
 const keys = {
@@ -169,6 +175,13 @@ function winGame() {
   setScreen("victory");
 }
 
+function getWaterCurrent(worldY) {
+  const strength =
+    DIFFICULTY_CURRENT_STRENGTH[gameState.difficulty] ?? DIFFICULTY_CURRENT_STRENGTH.calm;
+  // Smoothly alternating lateral current along the river
+  return Math.sin(worldY * 0.0032) * strength;
+}
+
 function getRiverGeometry(worldY) {
   const { width } = canvas;
   const center = width / 2;
@@ -246,7 +259,7 @@ function drawWaterBackground() {
     }
   }
 
-  // Animated water ripples inside the river
+  // Animated water ripples & directional current arrows
   const rippleStep = 85;
   const rippleOffset = (gameState.scrollOffset * 0.9) % rippleStep;
   ctx.strokeStyle = "rgba(224, 242, 254, 0.2)";
@@ -254,12 +267,25 @@ function drawWaterBackground() {
   for (let y = -rippleStep + rippleOffset; y < height + rippleStep; y += rippleStep) {
     const worldY = gameState.scrollOffset + (height - y);
     const geom = getRiverGeometry(worldY);
+    const currentX = getWaterCurrent(worldY);
     const rx = geom.riverCenter + (geom.splitHalfWidth > 10 ? 150 : 0);
     if (rx > geom.leftEdge + 20 && rx < geom.rightEdge - 20) {
       ctx.beginPath();
       ctx.moveTo(rx - 16, y);
       ctx.quadraticCurveTo(rx, y - 6, rx + 16, y);
       ctx.stroke();
+
+      // Subtle directional current chevron when current is strong
+      if (Math.abs(currentX) > 15) {
+        const dir = Math.sign(currentX);
+        ctx.strokeStyle = "rgba(186, 230, 253, 0.35)";
+        ctx.beginPath();
+        ctx.moveTo(rx - dir * 6, y + 14);
+        ctx.lineTo(rx + dir * 6, y + 18);
+        ctx.lineTo(rx - dir * 6, y + 22);
+        ctx.stroke();
+        ctx.strokeStyle = "rgba(224, 242, 254, 0.2)";
+      }
     }
   }
 }
@@ -480,13 +506,16 @@ function updatePlaying(dt) {
   const targetVx = steerInput * maxSteerSpeed;
   const steerAccel = steerInput !== 0 ? 10 : 7;
   player.vx += (targetVx - player.vx) * Math.min(1, dt * steerAccel);
-  player.x += player.vx * dt;
+
+  // Directional water current pushing the boat laterally
+  const playerWorldY = gameState.scrollOffset + (canvas.height - player.y);
+  const currentForceX = getWaterCurrent(playerWorldY);
+  player.x += (player.vx + currentForceX) * dt;
 
   const targetTilt = (player.vx / maxSteerSpeed) * 0.18;
   player.tilt += (targetTilt - player.tilt) * Math.min(1, dt * 12);
 
   // Check riverbanks & branching island collision at player's worldY
-  const playerWorldY = gameState.scrollOffset + (canvas.height - player.y);
   const river = getRiverGeometry(playerWorldY);
   const boatHalfW = player.width * 0.42;
 
