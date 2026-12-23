@@ -18,6 +18,7 @@ const victoryPlayAgainBtn = document.getElementById("victory-play-again-btn");
 const scoreValue = document.getElementById("score-value");
 const distanceValue = document.getElementById("distance-value");
 const speedValue = document.getElementById("speed-value");
+const checkpointValue = document.getElementById("checkpoint-value");
 const timeValue = document.getElementById("time-value");
 const finalScore = document.getElementById("final-score");
 const finalDistance = document.getElementById("final-distance");
@@ -47,6 +48,18 @@ const FINISH_DISTANCES = {
   storm: 1600,
 };
 
+const CHECKPOINT_TIME_LIMITS = {
+  calm: 15,
+  rapids: 13,
+  storm: 11,
+};
+
+const PAR_TIMES = {
+  calm: 38,
+  rapids: 40,
+  storm: 42,
+};
+
 const CHECKPOINT_INTERVAL = 250;
 const DIFFICULTY_CURRENT_STRENGTH = {
   calm: 45,
@@ -72,7 +85,9 @@ const gameState = {
   distance: 0,
   finishDistance: FINISH_DISTANCES.calm,
   nextCheckpoint: CHECKPOINT_INTERVAL,
+  checkpointTimeLeft: CHECKPOINT_TIME_LIMITS.calm,
   checkpointBannerTimer: 0,
+  speedLimitActive: false,
   speed: DIFFICULTY_SPEEDS.calm,
   baseSpeed: DIFFICULTY_SPEEDS.calm,
   elapsedSeconds: 0,
@@ -109,6 +124,7 @@ function updateHud() {
   scoreValue.textContent = `${Math.floor(gameState.score)}`;
   distanceValue.textContent = `${Math.floor(gameState.distance)} / ${gameState.finishDistance} m`;
   speedValue.textContent = `${Math.round(gameState.speed)} kt`;
+  checkpointValue.textContent = `${Math.max(0, gameState.checkpointTimeLeft).toFixed(1)}s`;
   timeValue.textContent = formatTime(gameState.elapsedSeconds);
 }
 
@@ -118,7 +134,10 @@ function resetRun() {
   gameState.distance = 0;
   gameState.finishDistance = FINISH_DISTANCES[gameState.difficulty] ?? FINISH_DISTANCES.calm;
   gameState.nextCheckpoint = CHECKPOINT_INTERVAL;
+  gameState.checkpointTimeLeft =
+    CHECKPOINT_TIME_LIMITS[gameState.difficulty] ?? CHECKPOINT_TIME_LIMITS.calm;
   gameState.checkpointBannerTimer = 0;
+  gameState.speedLimitActive = false;
   gameState.baseSpeed = baseSpeed;
   gameState.speed = baseSpeed;
   gameState.elapsedSeconds = 0;
@@ -157,17 +176,19 @@ function endGame() {
 }
 
 function winGame() {
-  gameState.score += 500;
+  const parTime = PAR_TIMES[gameState.difficulty] ?? PAR_TIMES.calm;
+  const quickBonus = Math.max(0, Math.round((parTime - gameState.elapsedSeconds) * 25));
+  gameState.score += 500 + quickBonus;
   updateHud();
 
   if (gameState.difficulty === "calm") {
     victoryEyebrow.textContent = "EASY MODE COMPLETE";
     victoryTitle.textContent = "CALM WATERS MASTERED!";
-    victorySubtitle.textContent = "You completed Easy Mode! Try Rapids or Storm next.";
+    victorySubtitle.textContent = `Quick-completion bonus: +${quickBonus} pts! Try Rapids or Storm next.`;
   } else {
     victoryEyebrow.textContent = "FINISH LINE CROSSED";
     victoryTitle.textContent = "VICTORY!";
-    victorySubtitle.textContent = "You conquered the river sprint.";
+    victorySubtitle.textContent = `You conquered the river sprint! Quick-completion bonus: +${quickBonus} pts.`;
   }
 
   victoryScore.textContent = `${Math.floor(gameState.score)}`;
@@ -332,6 +353,21 @@ function drawFinishLine() {
 }
 
 function drawCheckpointBanner() {
+  if (gameState.speedLimitActive) {
+    ctx.save();
+    ctx.fillStyle = "rgba(180, 83, 9, 0.85)";
+    ctx.fillRect(canvas.width / 2 - 115, 130, 230, 28);
+    ctx.strokeStyle = "#fbbf24";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(canvas.width / 2 - 115, 130, 230, 28);
+    ctx.fillStyle = "#fef3c7";
+    ctx.font = "700 13px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("SPEED RESTRICTION: 28 KT", canvas.width / 2, 144);
+    ctx.restore();
+  }
+
   if (gameState.checkpointBannerTimer <= 0) return;
 
   ctx.save();
@@ -768,6 +804,13 @@ function updatePlaying(dt) {
 
   gameState.speed = Math.max(minSpeed, Math.min(maxSpeed, gameState.speed));
 
+  // Speed restriction in narrow canyon sections
+  const cycle = ((playerWorldY % 2400) + 2400) % 2400;
+  gameState.speedLimitActive = cycle >= 700 && cycle < 1400;
+  if (gameState.speedLimitActive && gameState.speed > 28) {
+    gameState.speed += (28 - gameState.speed) * Math.min(1, dt * 8);
+  }
+
   // Subtle vertical surge based on speed ratio
   const speedRatio = (gameState.speed - gameState.baseSpeed) / gameState.baseSpeed;
   const targetY = canvas.height - 110 - speedRatio * 18;
@@ -784,13 +827,21 @@ function updatePlaying(dt) {
     gameState.checkpointBannerTimer = Math.max(0, gameState.checkpointBannerTimer - dt);
   }
 
-  // Checkpoints
+  // Countdown-based checkpoints
+  gameState.checkpointTimeLeft -= dt;
+  if (gameState.checkpointTimeLeft <= 0) {
+    endGame();
+    return;
+  }
+
   if (
     gameState.distance >= gameState.nextCheckpoint &&
     gameState.nextCheckpoint < gameState.finishDistance
   ) {
     gameState.score += 100;
     gameState.nextCheckpoint += CHECKPOINT_INTERVAL;
+    gameState.checkpointTimeLeft =
+      CHECKPOINT_TIME_LIMITS[gameState.difficulty] ?? CHECKPOINT_TIME_LIMITS.calm;
     gameState.checkpointBannerTimer = 1.6;
   }
 
