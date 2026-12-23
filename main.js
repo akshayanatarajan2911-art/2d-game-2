@@ -91,6 +91,9 @@ const gameState = {
   checkpointTimeLeft: CHECKPOINT_TIME_LIMITS.calm,
   checkpointBannerTimer: 0,
   speedLimitActive: false,
+  currentDirection: 1,
+  currentFlipTimer: 3.2,
+  currentShiftBannerTimer: 0,
   speed: DIFFICULTY_SPEEDS.calm,
   baseSpeed: DIFFICULTY_SPEEDS.calm,
   elapsedSeconds: 0,
@@ -153,6 +156,9 @@ function resetRun() {
     CHECKPOINT_TIME_LIMITS[gameState.difficulty] ?? CHECKPOINT_TIME_LIMITS.calm;
   gameState.checkpointBannerTimer = 0;
   gameState.speedLimitActive = false;
+  gameState.currentDirection = 1;
+  gameState.currentFlipTimer = 3.2;
+  gameState.currentShiftBannerTimer = 0;
   gameState.baseSpeed = baseSpeed;
   gameState.speed = baseSpeed;
   gameState.elapsedSeconds = 0;
@@ -232,8 +238,8 @@ function winGame() {
 function getWaterCurrent(worldY) {
   const strength =
     (DIFFICULTY_CURRENT_STRENGTH[gameState.difficulty] ?? DIFFICULTY_CURRENT_STRENGTH.calm) * 1.35;
-  // Fast-flowing alternating lateral current
-  return Math.sin(worldY * 0.0045) * strength;
+  // Sudden directional current reversals combined with river wave
+  return Math.sin(worldY * 0.0045) * strength * gameState.currentDirection;
 }
 
 function getRiverGeometry(worldY) {
@@ -440,6 +446,21 @@ function drawFinishLine() {
 }
 
 function drawCheckpointBanner() {
+  if (gameState.currentShiftBannerTimer > 0) {
+    ctx.save();
+    ctx.fillStyle = "rgba(8, 47, 73, 0.88)";
+    ctx.fillRect(canvas.width / 2 - 115, 166, 230, 28);
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(canvas.width / 2 - 115, 166, 230, 28);
+    ctx.fillStyle = "#bae6fd";
+    ctx.font = "700 13px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("CURRENT SHIFT!", canvas.width / 2, 180);
+    ctx.restore();
+  }
+
   if (gameState.speedLimitActive) {
     ctx.save();
     ctx.fillStyle = "rgba(180, 83, 9, 0.85)";
@@ -848,6 +869,17 @@ function updatePlaying(dt) {
   const targetVx = steerInput * maxSteerSpeed;
   const steerAccel = steerInput !== 0 ? 10 : 7;
   player.vx += (targetVx - player.vx) * Math.min(1, dt * steerAccel);
+
+  // Sudden current direction reversals
+  gameState.currentFlipTimer -= dt;
+  if (gameState.currentFlipTimer <= 0) {
+    gameState.currentDirection *= -1;
+    gameState.currentFlipTimer = 2.5 + Math.random() * 2.0;
+    gameState.currentShiftBannerTimer = 1.1;
+  }
+  if (gameState.currentShiftBannerTimer > 0) {
+    gameState.currentShiftBannerTimer = Math.max(0, gameState.currentShiftBannerTimer - dt);
+  }
 
   // Directional water current pushing the boat laterally
   const playerWorldY = gameState.scrollOffset + (canvas.height - player.y);
