@@ -26,6 +26,12 @@ const DIFFICULTY_SPEEDS = {
   storm: 46,
 };
 
+const DIFFICULTY_SPAWN_INTERVALS = {
+  calm: 1.25,
+  rapids: 0.95,
+  storm: 0.7,
+};
+
 const BANK_WIDTH = 56;
 
 const keys = {
@@ -46,6 +52,8 @@ const gameState = {
   elapsedSeconds: 0,
   lastTimestamp: 0,
   animationFrameId: null,
+  obstacles: [],
+  obstacleSpawnTimer: 0,
   player: {
     x: canvas.width / 2,
     y: canvas.height - 110,
@@ -82,6 +90,8 @@ function resetRun() {
   gameState.baseSpeed = baseSpeed;
   gameState.speed = baseSpeed;
   gameState.elapsedSeconds = 0;
+  gameState.obstacles = [];
+  gameState.obstacleSpawnTimer = 0.6;
   gameState.player.x = canvas.width / 2;
   gameState.player.y = canvas.height - 110;
   gameState.player.vx = 0;
@@ -210,6 +220,90 @@ function drawWaterBackground() {
   }
 }
 
+function spawnObstacle() {
+  const types = ["rock", "wood", "island"];
+  const type = types[Math.floor(Math.random() * types.length)];
+  const margin = 42;
+  const minX = BANK_WIDTH + margin;
+  const maxX = canvas.width - BANK_WIDTH - margin;
+  const x = minX + Math.random() * (maxX - minX);
+
+  if (type === "rock") {
+    const radius = 18 + Math.random() * 7;
+    gameState.obstacles.push({ type, x, y: -50, radius });
+  } else if (type === "wood") {
+    const width = 46 + Math.random() * 14;
+    const height = 22 + Math.random() * 6;
+    gameState.obstacles.push({ type, x, y: -50, width, height, radius: width * 0.45 });
+  } else {
+    const radius = 30 + Math.random() * 9;
+    gameState.obstacles.push({ type, x, y: -60, radius });
+  }
+}
+
+function checkObstacleCollision(player, obs) {
+  const boatRadius = player.width * 0.42;
+  if (obs.type === "wood") {
+    const halfW = obs.width / 2;
+    const halfH = obs.height / 2;
+    const closestX = Math.max(obs.x - halfW, Math.min(player.x, obs.x + halfW));
+    const closestY = Math.max(obs.y - halfH, Math.min(player.y, obs.y + halfH));
+    const dx = player.x - closestX;
+    const dy = player.y - closestY;
+    return dx * dx + dy * dy < boatRadius * boatRadius;
+  }
+
+  const dx = player.x - obs.x;
+  const dy = player.y - obs.y;
+  const hitDist = boatRadius + obs.radius * 0.85;
+  return dx * dx + dy * dy < hitDist * hitDist;
+}
+
+function drawObstacles() {
+  for (const obs of gameState.obstacles) {
+    ctx.save();
+    ctx.translate(obs.x, obs.y);
+
+    if (obs.type === "rock") {
+      ctx.fillStyle = "#475569";
+      ctx.beginPath();
+      ctx.arc(0, 0, obs.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.beginPath();
+      ctx.arc(-obs.radius * 0.25, -obs.radius * 0.25, obs.radius * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (obs.type === "wood") {
+      const halfW = obs.width / 2;
+      const halfH = obs.height / 2;
+      ctx.fillStyle = "#92400e";
+      ctx.fillRect(-halfW, -halfH, obs.width, obs.height);
+
+      ctx.strokeStyle = "#451a03";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-halfW, -halfH, obs.width, obs.height);
+
+      ctx.beginPath();
+      ctx.moveTo(-halfW + 4, 0);
+      ctx.lineTo(halfW - 4, 0);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = "#eab308";
+      ctx.beginPath();
+      ctx.arc(0, 0, obs.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#16a34a";
+      ctx.beginPath();
+      ctx.arc(0, 0, obs.radius * 0.68, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+}
+
 function updatePlaying(dt) {
   const { player } = gameState;
   const steerInput = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
@@ -246,7 +340,6 @@ function updatePlaying(dt) {
   } else if (keys.down) {
     gameState.speed += (minSpeed - gameState.speed) * Math.min(1, dt * 6.0);
   } else {
-    // Gentle coasting back toward baseSpeed
     gameState.speed += (gameState.baseSpeed - gameState.speed) * Math.min(1, dt * 2.2);
   }
 
@@ -257,9 +350,34 @@ function updatePlaying(dt) {
   const targetY = canvas.height - 110 - speedRatio * 18;
   player.y += (targetY - player.y) * Math.min(1, dt * 6);
 
-  gameState.scrollOffset += gameState.speed * 7 * dt;
+  const scrollDelta = gameState.speed * 7 * dt;
+  gameState.scrollOffset += scrollDelta;
   gameState.distance += gameState.speed * 0.5 * dt;
   gameState.elapsedSeconds += dt;
+
+  // Spawn and update stationary river obstacles
+  gameState.obstacleSpawnTimer -= dt;
+  if (gameState.obstacleSpawnTimer <= 0) {
+    spawnObstacle();
+    const baseInterval =
+      DIFFICULTY_SPAWN_INTERVALS[gameState.difficulty] ?? DIFFICULTY_SPAWN_INTERVALS.calm;
+    gameState.obstacleSpawnTimer = baseInterval * (0.8 + Math.random() * 0.45);
+  }
+
+  for (let i = gameState.obstacles.length - 1; i >= 0; i--) {
+    const obs = gameState.obstacles[i];
+    obs.y += scrollDelta;
+
+    if (checkObstacleCollision(player, obs)) {
+      endGame();
+      return;
+    }
+
+    if (obs.y - obs.radius > canvas.height + 60) {
+      gameState.obstacles.splice(i, 1);
+    }
+  }
+
   updateHud();
 }
 
@@ -313,6 +431,7 @@ function gameLoop(timestamp) {
 
   drawWaterBackground();
   if (gameState.mode !== "start") {
+    drawObstacles();
     drawBoat();
   }
   gameState.animationFrameId = requestAnimationFrame(gameLoop);
