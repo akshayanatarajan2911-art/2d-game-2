@@ -434,7 +434,10 @@ function drawWaterBackground() {
     ctx.fillRect(geom.leftEdge, y, geom.rightEdge - geom.leftEdge, step + 1);
 
     // Central branching island
-    if (geom.splitHalfWidth > 10) {
+    if (gameState.difficulty === "storm") {
+    // Extreme challenge: whirlpools, dangerous rocks, moving barrels, and timed gates
+    types = ["whirlpool", "rock", "barrel", "timedGate", "multiGate"];
+  } else if (geom.splitHalfWidth > 10) {
       const islandLeft = geom.riverCenter - geom.splitHalfWidth;
       const islandWidth = geom.splitHalfWidth * 2;
 
@@ -649,7 +652,10 @@ function spawnObstacle() {
     "rotatingBarrier",
   ];
 
-  if (geom.splitHalfWidth > 10) {
+  if (gameState.difficulty === "storm") {
+    // Extreme challenge: whirlpools, dangerous rocks, moving barrels, and timed gates
+    types = ["whirlpool", "rock", "barrel", "timedGate", "multiGate"];
+  } else if (geom.splitHalfWidth > 10) {
     // Two different paths with different obstacle arrangements and difficulty
     if (Math.random() < 0.5) {
       // Left path: easier obstacles
@@ -1141,11 +1147,12 @@ function updatePlaying(dt) {
   const steerAccel = steerInput !== 0 ? 10 : 7;
   player.vx += (targetVx - player.vx) * Math.min(1, dt * steerAccel);
 
-  // Sudden current direction reversals
+  // Sudden current direction reversals (more frequent in Storm extreme challenge)
   gameState.currentFlipTimer -= dt;
   if (gameState.currentFlipTimer <= 0) {
     gameState.currentDirection *= -1;
-    gameState.currentFlipTimer = 2.5 + Math.random() * 2.0;
+    gameState.currentFlipTimer =
+      gameState.difficulty === "storm" ? 1.6 + Math.random() * 1.4 : 2.5 + Math.random() * 2.0;
     gameState.currentShiftBannerTimer = 1.1;
   }
   if (gameState.currentShiftBannerTimer > 0) {
@@ -1453,11 +1460,12 @@ function drawWeatherEffects() {
   }
   ctx.stroke();
 
-  // Reduced visibility storm fog around the boat
-  const visRadius = gameState.lightningAlpha > 0.2 ? 360 : 210;
-  const fog = ctx.createRadialGradient(player.x, player.y, 70, player.x, player.y, visRadius);
+  // Reduced visibility storm fog around the boat (intensified in Storm extreme challenge)
+  const isStorm = gameState.difficulty === "storm";
+  const visRadius = gameState.lightningAlpha > 0.2 ? (isStorm ? 310 : 360) : isStorm ? 175 : 210;
+  const fog = ctx.createRadialGradient(player.x, player.y, 65, player.x, player.y, visRadius);
   fog.addColorStop(0, "rgba(4, 19, 34, 0)");
-  fog.addColorStop(1, "rgba(4, 19, 34, 0.62)");
+  fog.addColorStop(1, isStorm ? "rgba(4, 19, 34, 0.78)" : "rgba(4, 19, 34, 0.62)");
   ctx.fillStyle = fog;
   ctx.fillRect(0, 0, width, height);
 
