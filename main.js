@@ -6,18 +6,27 @@ const hud = document.getElementById("hud");
 const startScreen = document.getElementById("start-screen");
 const pauseScreen = document.getElementById("pause-screen");
 const gameoverScreen = document.getElementById("gameover-screen");
+const victoryScreen = document.getElementById("victory-screen");
 
 const startBtn = document.getElementById("start-btn");
 const pauseBtn = document.getElementById("pause-btn");
 const resumeBtn = document.getElementById("resume-btn");
 const restartBtn = document.getElementById("restart-btn");
 const playAgainBtn = document.getElementById("play-again-btn");
+const victoryPlayAgainBtn = document.getElementById("victory-play-again-btn");
 
+const scoreValue = document.getElementById("score-value");
 const distanceValue = document.getElementById("distance-value");
 const speedValue = document.getElementById("speed-value");
 const timeValue = document.getElementById("time-value");
+const finalScore = document.getElementById("final-score");
 const finalDistance = document.getElementById("final-distance");
 const finalTime = document.getElementById("final-time");
+const victoryEyebrow = document.getElementById("victory-eyebrow");
+const victoryTitle = document.getElementById("victory-title");
+const victorySubtitle = document.getElementById("victory-subtitle");
+const victoryScore = document.getElementById("victory-score");
+const victoryTime = document.getElementById("victory-time");
 const difficultyButtons = document.querySelectorAll(".difficulty-btn");
 
 const DIFFICULTY_SPEEDS = {
@@ -32,6 +41,13 @@ const DIFFICULTY_SPAWN_INTERVALS = {
   storm: 0.7,
 };
 
+const FINISH_DISTANCES = {
+  calm: 800,
+  rapids: 1200,
+  storm: 1600,
+};
+
+const CHECKPOINT_INTERVAL = 250;
 const BANK_WIDTH = 56;
 
 const keys = {
@@ -43,10 +59,14 @@ const keys = {
 };
 
 const gameState = {
-  mode: "start", // "start" | "playing" | "paused" | "gameover"
+  mode: "start", // "start" | "playing" | "paused" | "gameover" | "victory"
   difficulty: "calm",
   scrollOffset: 0,
+  score: 0,
   distance: 0,
+  finishDistance: FINISH_DISTANCES.calm,
+  nextCheckpoint: CHECKPOINT_INTERVAL,
+  checkpointBannerTimer: 0,
   speed: DIFFICULTY_SPEEDS.calm,
   baseSpeed: DIFFICULTY_SPEEDS.calm,
   elapsedSeconds: 0,
@@ -69,6 +89,7 @@ function setScreen(mode) {
   startScreen.classList.toggle("hidden", mode !== "start");
   pauseScreen.classList.toggle("hidden", mode !== "paused");
   gameoverScreen.classList.toggle("hidden", mode !== "gameover");
+  victoryScreen.classList.toggle("hidden", mode !== "victory");
   hud.classList.toggle("hidden", mode === "start");
 }
 
@@ -79,14 +100,19 @@ function formatTime(totalSeconds) {
 }
 
 function updateHud() {
-  distanceValue.textContent = `${Math.floor(gameState.distance)} m`;
+  scoreValue.textContent = `${Math.floor(gameState.score)}`;
+  distanceValue.textContent = `${Math.floor(gameState.distance)} / ${gameState.finishDistance} m`;
   speedValue.textContent = `${Math.round(gameState.speed)} kt`;
   timeValue.textContent = formatTime(gameState.elapsedSeconds);
 }
 
 function resetRun() {
   const baseSpeed = DIFFICULTY_SPEEDS[gameState.difficulty] ?? DIFFICULTY_SPEEDS.calm;
+  gameState.score = 0;
   gameState.distance = 0;
+  gameState.finishDistance = FINISH_DISTANCES[gameState.difficulty] ?? FINISH_DISTANCES.calm;
+  gameState.nextCheckpoint = CHECKPOINT_INTERVAL;
+  gameState.checkpointBannerTimer = 0;
   gameState.baseSpeed = baseSpeed;
   gameState.speed = baseSpeed;
   gameState.elapsedSeconds = 0;
@@ -118,9 +144,29 @@ function resumeGame() {
 }
 
 function endGame() {
+  finalScore.textContent = `${Math.floor(gameState.score)}`;
   finalDistance.textContent = `${Math.floor(gameState.distance)} m`;
   finalTime.textContent = formatTime(gameState.elapsedSeconds);
   setScreen("gameover");
+}
+
+function winGame() {
+  gameState.score += 500;
+  updateHud();
+
+  if (gameState.difficulty === "calm") {
+    victoryEyebrow.textContent = "EASY MODE COMPLETE";
+    victoryTitle.textContent = "CALM WATERS MASTERED!";
+    victorySubtitle.textContent = "You completed Easy Mode! Try Rapids or Storm next.";
+  } else {
+    victoryEyebrow.textContent = "FINISH LINE CROSSED";
+    victoryTitle.textContent = "VICTORY!";
+    victorySubtitle.textContent = "You conquered the river sprint.";
+  }
+
+  victoryScore.textContent = `${Math.floor(gameState.score)}`;
+  victoryTime.textContent = formatTime(gameState.elapsedSeconds);
+  setScreen("victory");
 }
 
 function drawWaterBackground() {
@@ -220,6 +266,48 @@ function drawWaterBackground() {
   }
 }
 
+function drawFinishLine() {
+  const remaining = gameState.finishDistance - gameState.distance;
+  const pixelsPerMeter = 14;
+  const finishY = gameState.player.y - remaining * pixelsPerMeter;
+
+  if (finishY < -40 || finishY > canvas.height + 40) return;
+
+  const trackWidth = canvas.width - BANK_WIDTH * 2;
+  const squareSize = 20;
+  const cols = Math.ceil(trackWidth / squareSize);
+
+  for (let r = 0; r < 2; r++) {
+    for (let c = 0; c < cols; c++) {
+      ctx.fillStyle = (r + c) % 2 === 0 ? "#ffffff" : "#0f172a";
+      ctx.fillRect(
+        BANK_WIDTH + c * squareSize,
+        finishY + r * squareSize,
+        Math.min(squareSize, canvas.width - BANK_WIDTH - (BANK_WIDTH + c * squareSize)),
+        squareSize
+      );
+    }
+  }
+}
+
+function drawCheckpointBanner() {
+  if (gameState.checkpointBannerTimer <= 0) return;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+  ctx.fillRect(canvas.width / 2 - 140, 84, 280, 38);
+  ctx.strokeStyle = "#22d3ee";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(canvas.width / 2 - 140, 84, 280, 38);
+
+  ctx.fillStyle = "#22d3ee";
+  ctx.font = "700 16px Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("CHECKPOINT! +100 PTS", canvas.width / 2, 103);
+  ctx.restore();
+}
+
 function spawnObstacle() {
   const types = ["rock", "wood", "island", "log", "gate"];
   const type = types[Math.floor(Math.random() * types.length)];
@@ -300,12 +388,10 @@ function drawObstacles() {
       const gapLeft = obs.gapX - obs.gapWidth / 2;
       const gapRight = obs.gapX + obs.gapWidth / 2;
 
-      // Left & right gate barriers
       ctx.fillStyle = "#dc2626";
       ctx.fillRect(BANK_WIDTH, obs.y - halfH, gapLeft - BANK_WIDTH, obs.height);
       ctx.fillRect(gapRight, obs.y - halfH, canvas.width - BANK_WIDTH - gapRight, obs.height);
 
-      // Gate posts flanking the wide opening
       ctx.fillStyle = "#fef08a";
       ctx.beginPath();
       ctx.arc(gapLeft, obs.y, 10, 0, Math.PI * 2);
@@ -423,17 +509,42 @@ function updatePlaying(dt) {
   player.y += (targetY - player.y) * Math.min(1, dt * 6);
 
   const scrollDelta = gameState.speed * 7 * dt;
+  const distanceDelta = gameState.speed * 0.5 * dt;
   gameState.scrollOffset += scrollDelta;
-  gameState.distance += gameState.speed * 0.5 * dt;
+  gameState.distance += distanceDelta;
+  gameState.score += distanceDelta * 2;
   gameState.elapsedSeconds += dt;
 
-  // Spawn and update river obstacles
-  gameState.obstacleSpawnTimer -= dt;
-  if (gameState.obstacleSpawnTimer <= 0) {
-    spawnObstacle();
-    const baseInterval =
-      DIFFICULTY_SPAWN_INTERVALS[gameState.difficulty] ?? DIFFICULTY_SPAWN_INTERVALS.calm;
-    gameState.obstacleSpawnTimer = baseInterval * (0.8 + Math.random() * 0.45);
+  if (gameState.checkpointBannerTimer > 0) {
+    gameState.checkpointBannerTimer = Math.max(0, gameState.checkpointBannerTimer - dt);
+  }
+
+  // Checkpoints
+  if (
+    gameState.distance >= gameState.nextCheckpoint &&
+    gameState.nextCheckpoint < gameState.finishDistance
+  ) {
+    gameState.score += 100;
+    gameState.nextCheckpoint += CHECKPOINT_INTERVAL;
+    gameState.checkpointBannerTimer = 1.6;
+  }
+
+  // Finish line check
+  if (gameState.distance >= gameState.finishDistance) {
+    gameState.distance = gameState.finishDistance;
+    winGame();
+    return;
+  }
+
+  // Spawn and update river obstacles (stop spawning right before finish line)
+  if (gameState.distance < gameState.finishDistance - 45) {
+    gameState.obstacleSpawnTimer -= dt;
+    if (gameState.obstacleSpawnTimer <= 0) {
+      spawnObstacle();
+      const baseInterval =
+        DIFFICULTY_SPAWN_INTERVALS[gameState.difficulty] ?? DIFFICULTY_SPAWN_INTERVALS.calm;
+      gameState.obstacleSpawnTimer = baseInterval * (0.8 + Math.random() * 0.45);
+    }
   }
 
   for (let i = gameState.obstacles.length - 1; i >= 0; i--) {
@@ -521,8 +632,10 @@ function gameLoop(timestamp) {
 
   drawWaterBackground();
   if (gameState.mode !== "start") {
+    drawFinishLine();
     drawObstacles();
     drawBoat();
+    drawCheckpointBanner();
   }
   gameState.animationFrameId = requestAnimationFrame(gameLoop);
 }
@@ -586,6 +699,8 @@ pauseBtn.addEventListener("click", pauseGame);
 resumeBtn.addEventListener("click", resumeGame);
 restartBtn.addEventListener("click", startGame);
 playAgainBtn.addEventListener("click", startGame);
+victoryPlayAgainBtn.addEventListener("click", startGame);
 
 setScreen("start");
 gameState.animationFrameId = requestAnimationFrame(gameLoop);
+

@@ -14,6 +14,10 @@
     <header id="hud" class="hud hidden">
       <div class="hud-group">
         <div class="hud-item">
+          <span class="hud-label">SCORE</span>
+          <span id="score-value" class="hud-value">0</span>
+        </div>
+        <div class="hud-item">
           <span class="hud-label">DISTANCE</span>
           <span id="distance-value" class="hud-value">0 m</span>
         </div>
@@ -98,9 +102,13 @@
     <!-- Game Over Screen Overlay -->
     <section id="gameover-screen" class="overlay hidden">
       <div class="overlay-card">
-        <p class="eyebrow">RUN COMPLETE</p>
-        <h2>SPRINT FINISHED</h2>
+        <p class="eyebrow">CRASHED</p>
+        <h2>SPRINT OVER</h2>
         <div class="stats-grid">
+          <div class="stat-box">
+            <span class="stat-label">Score</span>
+            <span id="final-score" class="stat-value">0</span>
+          </div>
           <div class="stat-box">
             <span class="stat-label">Distance</span>
             <span id="final-distance" class="stat-value">0 m</span>
@@ -113,8 +121,29 @@
         <button id="play-again-btn" class="primary-btn" type="button">Play Again</button>
       </div>
     </section>
+
+    <!-- Victory Screen Overlay -->
+    <section id="victory-screen" class="overlay hidden">
+      <div class="overlay-card">
+        <p id="victory-eyebrow" class="eyebrow">FINISH LINE CROSSED</p>
+        <h2 id="victory-title">VICTORY!</h2>
+        <p id="victory-subtitle" class="subtitle">You conquered the river sprint.</p>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span class="stat-label">Score</span>
+            <span id="victory-score" class="stat-value">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Time</span>
+            <span id="victory-time" class="stat-value">00:00</span>
+          </div>
+        </div>
+        <button id="victory-play-again-btn" class="primary-btn" type="button">Race Again</button>
+      </div>
+    </section>
   </div>
 
   <script src="main.js"></script>
 </body>
 </html>
+
