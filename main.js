@@ -512,6 +512,9 @@ function spawnObstacle() {
     "timedGate",
     "narrowPassage",
     "whirlpool",
+    "platform",
+    "slidingBarrier",
+    "movingBridge",
   ];
 
   if (geom.splitHalfWidth > 10) {
@@ -626,6 +629,21 @@ function spawnObstacle() {
       pullStrength: 210,
       angle: 0,
     });
+  } else if (type === "platform") {
+    const width = 90 + Math.random() * 25;
+    const height = 28;
+    const vx = (Math.random() < 0.5 ? -1 : 1) * 24;
+    gameState.obstacles.push({ type, x, y: -60, width, height, vx, radius: width * 0.5 });
+  } else if (type === "slidingBarrier") {
+    const width = 95;
+    const height = 20;
+    const vx = (Math.random() < 0.5 ? -1 : 1) * (95 + Math.random() * 35);
+    gameState.obstacles.push({ type, x, y: -50, width, height, vx, radius: width * 0.5 });
+  } else if (type === "movingBridge") {
+    const width = 130;
+    const height = 22;
+    const vx = (Math.random() < 0.5 ? -1 : 1) * 65;
+    gameState.obstacles.push({ type, x: geom.riverCenter, y: -60, width, height, vx, radius: width * 0.5 });
   } else {
     const radius = 30 + Math.random() * 9;
     gameState.obstacles.push({ type, x, y: -60, radius });
@@ -634,7 +652,14 @@ function spawnObstacle() {
 
 function checkObstacleCollision(player, obs) {
   const boatRadius = player.width * 0.42;
-  if (obs.type === "wood" || obs.type === "log" || obs.type === "crate") {
+  if (
+    obs.type === "wood" ||
+    obs.type === "log" ||
+    obs.type === "crate" ||
+    obs.type === "platform" ||
+    obs.type === "slidingBarrier" ||
+    obs.type === "movingBridge"
+  ) {
     const halfW = obs.width / 2;
     const halfH = obs.height / 2;
     const closestX = Math.max(obs.x - halfW, Math.min(player.x, obs.x + halfW));
@@ -844,6 +869,36 @@ function drawObstacles() {
       ctx.beginPath();
       ctx.arc(0, 0, obs.radius, 0, Math.PI * 2);
       ctx.fill();
+    } else if (obs.type === "platform") {
+      const halfW = obs.width / 2;
+      const halfH = obs.height / 2;
+      ctx.fillStyle = "#475569";
+      ctx.fillRect(-halfW, -halfH, obs.width, obs.height);
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-halfW, -halfH, obs.width, obs.height);
+
+      // Corner pontoons
+      ctx.fillStyle = "#f97316";
+      ctx.fillRect(-halfW + 3, -halfH + 3, 8, 8);
+      ctx.fillRect(halfW - 11, -halfH + 3, 8, 8);
+    } else if (obs.type === "slidingBarrier") {
+      const halfW = obs.width / 2;
+      const halfH = obs.height / 2;
+      ctx.fillStyle = "#eab308";
+      ctx.fillRect(-halfW, -halfH, obs.width, obs.height);
+      ctx.fillStyle = "#1e293b";
+      for (let sx = -halfW + 6; sx < halfW - 10; sx += 20) {
+        ctx.fillRect(sx, -halfH + 2, 10, obs.height - 4);
+      }
+    } else if (obs.type === "movingBridge") {
+      const halfW = obs.width / 2;
+      const halfH = obs.height / 2;
+      ctx.fillStyle = "#64748b";
+      ctx.fillRect(-halfW, -halfH, obs.width, obs.height);
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-halfW, -halfH, obs.width, obs.height);
     } else {
       ctx.fillStyle = "#eab308";
       ctx.beginPath();
@@ -1047,6 +1102,16 @@ function updatePlaying(dt) {
         const pull = obs.pullStrength * (1 - dist / obs.pullRadius);
         player.x += (dx / dist) * pull * dt;
         player.y += (dy / dist) * pull * 0.45 * dt;
+      }
+    } else if (obs.type === "platform" || obs.type === "slidingBarrier" || obs.type === "movingBridge") {
+      obs.x += obs.vx * dt;
+      const obsWorldY = gameState.scrollOffset + (canvas.height - obs.y);
+      const geom = getRiverGeometry(obsWorldY);
+      const minObsX = geom.leftEdge + obs.width / 2 + 6;
+      const maxObsX = geom.rightEdge - obs.width / 2 - 6;
+      if (obs.x < minObsX || obs.x > maxObsX) {
+        obs.vx *= -1;
+        obs.x = Math.max(minObsX, Math.min(maxObsX, obs.x));
       }
     }
 
