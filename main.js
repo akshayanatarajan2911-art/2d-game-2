@@ -345,6 +345,7 @@ function spawnObstacle() {
     "bridge",
     "timedGate",
     "narrowPassage",
+    "whirlpool",
   ];
   const type = types[Math.floor(Math.random() * types.length)];
   const spawnWorldY = gameState.scrollOffset + canvas.height + 50;
@@ -448,6 +449,16 @@ function spawnObstacle() {
       gapWidth,
       height: 44,
       radius: 45,
+    });
+  } else if (type === "whirlpool") {
+    gameState.obstacles.push({
+      type,
+      x,
+      y: -70,
+      radius: 18,
+      pullRadius: 140,
+      pullStrength: 210,
+      angle: 0,
     });
   } else {
     const radius = 30 + Math.random() * 9;
@@ -643,6 +654,30 @@ function drawObstacles() {
       ctx.beginPath();
       ctx.arc(0, 0, 10, 0, Math.PI * 2);
       ctx.fill();
+    } else if (obs.type === "whirlpool") {
+      ctx.rotate(obs.angle || 0);
+
+      // Outer pull zone indicator
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.25)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, obs.pullRadius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Animated spiral rings
+      for (let r = obs.pullRadius * 0.75; r >= obs.radius; r -= 22) {
+        ctx.strokeStyle = "rgba(224, 242, 254, 0.55)";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 1.45);
+        ctx.stroke();
+      }
+
+      // Dark vortex center
+      ctx.fillStyle = "#082f49";
+      ctx.beginPath();
+      ctx.arc(0, 0, obs.radius, 0, Math.PI * 2);
+      ctx.fill();
     } else {
       ctx.fillStyle = "#eab308";
       ctx.beginPath();
@@ -795,6 +830,16 @@ function updatePlaying(dt) {
     } else if (obs.type === "timedGate") {
       obs.timer = (obs.timer + dt) % obs.cycleDuration;
       obs.isOpen = obs.timer < obs.cycleDuration * 0.55;
+    } else if (obs.type === "whirlpool") {
+      obs.angle += 4.2 * dt;
+      const dx = obs.x - player.x;
+      const dy = obs.y - player.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 1 && dist < obs.pullRadius) {
+        const pull = obs.pullStrength * (1 - dist / obs.pullRadius);
+        player.x += (dx / dist) * pull * dt;
+        player.y += (dy / dist) * pull * 0.45 * dt;
+      }
     }
 
     if (checkObstacleCollision(player, obs)) {
