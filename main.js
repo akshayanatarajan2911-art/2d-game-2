@@ -169,95 +169,93 @@ function winGame() {
   setScreen("victory");
 }
 
+function getRiverGeometry(worldY) {
+  const { width } = canvas;
+  const center = width / 2;
+
+  // Segment cycle every 2400px:
+  // 0..700: Sharp S-turns
+  // 700..1400: Narrow canyon path
+  // 1400..2400: Branching routes (split by central island)
+  const cycle = ((worldY % 2400) + 2400) % 2400;
+
+  let offsetX = 0;
+  let halfWidth = 250;
+  let splitHalfWidth = 0; // > 0 means a central island splits the river into two branches
+
+  if (cycle < 700) {
+    // Sharp turns
+    const t = cycle / 700;
+    offsetX = Math.sin(t * Math.PI * 3) * 165;
+    halfWidth = 210;
+  } else if (cycle < 1400) {
+    // Narrow path with gentle bend
+    const t = (cycle - 700) / 700;
+    offsetX = Math.sin(t * Math.PI * 2) * 110;
+    halfWidth = 115 + Math.cos(t * Math.PI * 2) * 20;
+  } else {
+    // Branching routes: river widens and a central island splits it into left & right channels
+    const t = (cycle - 1400) / 1000;
+    const splitBlend = Math.sin(t * Math.PI); // 0 at ends, 1 in middle
+    offsetX = Math.sin(t * Math.PI * 2) * 45;
+    halfWidth = 220 + splitBlend * 110;
+    splitHalfWidth = splitBlend * 95;
+  }
+
+  const riverCenter = Math.max(200, Math.min(width - 200, center + offsetX));
+  return {
+    leftEdge: riverCenter - halfWidth,
+    rightEdge: riverCenter + halfWidth,
+    riverCenter,
+    splitHalfWidth,
+  };
+}
+
 function drawWaterBackground() {
   const { width, height } = canvas;
 
-  // Blue river gradient
-  const waterGrad = ctx.createLinearGradient(0, 0, width, 0);
-  waterGrad.addColorStop(0, "#0369a1");
-  waterGrad.addColorStop(0.5, "#0284c7");
-  waterGrad.addColorStop(1, "#0369a1");
-  ctx.fillStyle = waterGrad;
+  // Base terrain (riverbanks / land)
+  ctx.fillStyle = "#15803d";
   ctx.fillRect(0, 0, width, height);
 
-  // Riverbanks on left and right
-  ctx.fillStyle = "#15803d";
-  ctx.fillRect(0, 0, BANK_WIDTH, height);
-  ctx.fillRect(width - BANK_WIDTH, 0, BANK_WIDTH, height);
+  const step = 12;
 
-  // Sandy shoreline edge
-  ctx.fillStyle = "#d97706";
-  ctx.fillRect(BANK_WIDTH - 8, 0, 8, height);
-  ctx.fillRect(width - BANK_WIDTH, 0, 8, height);
+  // Draw sandy shoreline & blue river channel
+  for (let y = 0; y < height; y += step) {
+    const worldY = gameState.scrollOffset + (height - y);
+    const geom = getRiverGeometry(worldY);
 
-  // Animated riverbank details (scrolling trees/shrubs)
-  const bankStep = 110;
-  const bankOffset = gameState.scrollOffset % bankStep;
-  for (let y = -bankStep + bankOffset; y < height + bankStep; y += bankStep) {
-    ctx.fillStyle = "#166534";
-    ctx.beginPath();
-    ctx.arc(24, y, 14, 0, Math.PI * 2);
-    ctx.fill();
+    // Sandy outer bank
+    ctx.fillStyle = "#d97706";
+    ctx.fillRect(geom.leftEdge - 10, y, geom.rightEdge - geom.leftEdge + 20, step + 1);
 
-    ctx.beginPath();
-    ctx.arc(width - 24, y + 45, 14, 0, Math.PI * 2);
-    ctx.fill();
+    // Blue water
+    ctx.fillStyle = "#0284c7";
+    ctx.fillRect(geom.leftEdge, y, geom.rightEdge - geom.leftEdge, step + 1);
+
+    // Central branching island
+    if (geom.splitHalfWidth > 10) {
+      const islandLeft = geom.riverCenter - geom.splitHalfWidth;
+      const islandWidth = geom.splitHalfWidth * 2;
+
+      ctx.fillStyle = "#d97706";
+      ctx.fillRect(islandLeft - 8, y, islandWidth + 16, step + 1);
+
+      ctx.fillStyle = "#166534";
+      ctx.fillRect(islandLeft, y, islandWidth, step + 1);
+    }
   }
 
-  // Simple racing track: lane dividers
-  const laneCount = 4;
-  const playableWidth = width - BANK_WIDTH * 2;
-  const laneWidth = playableWidth / laneCount;
-  const dashLength = 34;
-  const dashGap = 28;
-  const patternStep = dashLength + dashGap;
-  const offset = gameState.scrollOffset % patternStep;
-
-  ctx.strokeStyle = "rgba(224, 242, 254, 0.35)";
-  ctx.lineWidth = 3;
-  ctx.setLineDash([dashLength, dashGap]);
-
-  for (let i = 1; i < laneCount; i++) {
-    const x = BANK_WIDTH + laneWidth * i;
-    ctx.beginPath();
-    ctx.moveTo(x, -patternStep + offset);
-    ctx.lineTo(x, height + patternStep);
-    ctx.stroke();
-  }
-
-  ctx.setLineDash([]);
-
-  // Track edge racing buoys
-  const buoyStep = 120;
-  const buoyOffset = gameState.scrollOffset % buoyStep;
-  for (let y = -buoyStep + buoyOffset; y < height + buoyStep; y += buoyStep) {
-    ctx.fillStyle = "#ef4444";
-    ctx.beginPath();
-    ctx.arc(BANK_WIDTH + 10, y, 6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath();
-    ctx.arc(BANK_WIDTH + 10, y, 2.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = "#ef4444";
-    ctx.beginPath();
-    ctx.arc(width - BANK_WIDTH - 10, y, 6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath();
-    ctx.arc(width - BANK_WIDTH - 10, y, 2.5, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Animated water ripples
+  // Animated water ripples inside the river
   const rippleStep = 85;
   const rippleOffset = (gameState.scrollOffset * 0.9) % rippleStep;
-  ctx.strokeStyle = "rgba(224, 242, 254, 0.18)";
+  ctx.strokeStyle = "rgba(224, 242, 254, 0.2)";
   ctx.lineWidth = 2;
   for (let y = -rippleStep + rippleOffset; y < height + rippleStep; y += rippleStep) {
-    for (let lane = 0; lane < laneCount; lane++) {
-      const rx = BANK_WIDTH + laneWidth * (lane + 0.5) + ((lane % 2 === 0 ? 1 : -1) * 14);
+    const worldY = gameState.scrollOffset + (height - y);
+    const geom = getRiverGeometry(worldY);
+    const rx = geom.riverCenter + (geom.splitHalfWidth > 10 ? 150 : 0);
+    if (rx > geom.leftEdge + 20 && rx < geom.rightEdge - 20) {
       ctx.beginPath();
       ctx.moveTo(rx - 16, y);
       ctx.quadraticCurveTo(rx, y - 6, rx + 16, y);
@@ -311,9 +309,20 @@ function drawCheckpointBanner() {
 function spawnObstacle() {
   const types = ["rock", "wood", "island", "log", "gate"];
   const type = types[Math.floor(Math.random() * types.length)];
-  const margin = 42;
-  const minX = BANK_WIDTH + margin;
-  const maxX = canvas.width - BANK_WIDTH - margin;
+  const spawnWorldY = gameState.scrollOffset + canvas.height + 50;
+  const geom = getRiverGeometry(spawnWorldY);
+
+  let minX = geom.leftEdge + 36;
+  let maxX = geom.rightEdge - 36;
+  if (geom.splitHalfWidth > 10) {
+    // Pick either left branch or right branch
+    if (Math.random() < 0.5) {
+      maxX = geom.riverCenter - geom.splitHalfWidth - 32;
+    } else {
+      minX = geom.riverCenter + geom.splitHalfWidth + 32;
+    }
+  }
+  if (maxX <= minX) return;
   const x = minX + Math.random() * (maxX - minX);
 
   if (type === "rock") {
@@ -476,15 +485,23 @@ function updatePlaying(dt) {
   const targetTilt = (player.vx / maxSteerSpeed) * 0.18;
   player.tilt += (targetTilt - player.tilt) * Math.min(1, dt * 12);
 
-  // Clamp boat inside riverbanks
-  const minX = BANK_WIDTH + player.width / 2 + 6;
-  const maxX = canvas.width - BANK_WIDTH - player.width / 2 - 6;
-  if (player.x <= minX) {
-    player.x = minX;
-    player.vx = Math.max(0, player.vx);
-  } else if (player.x >= maxX) {
-    player.x = maxX;
-    player.vx = Math.min(0, player.vx);
+  // Check riverbanks & branching island collision at player's worldY
+  const playerWorldY = gameState.scrollOffset + (canvas.height - player.y);
+  const river = getRiverGeometry(playerWorldY);
+  const boatHalfW = player.width * 0.42;
+
+  if (player.x - boatHalfW < river.leftEdge || player.x + boatHalfW > river.rightEdge) {
+    endGame();
+    return;
+  }
+
+  if (river.splitHalfWidth > 10) {
+    const islandLeft = river.riverCenter - river.splitHalfWidth;
+    const islandRight = river.riverCenter + river.splitHalfWidth;
+    if (player.x + boatHalfW > islandLeft && player.x - boatHalfW < islandRight) {
+      endGame();
+      return;
+    }
   }
 
   // Smooth acceleration, braking, and water drag
@@ -703,4 +720,3 @@ victoryPlayAgainBtn.addEventListener("click", startGame);
 
 setScreen("start");
 gameState.animationFrameId = requestAnimationFrame(gameLoop);
-
