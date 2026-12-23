@@ -18,6 +18,7 @@ const victoryPlayAgainBtn = document.getElementById("victory-play-again-btn");
 const scoreValue = document.getElementById("score-value");
 const distanceValue = document.getElementById("distance-value");
 const speedValue = document.getElementById("speed-value");
+const targetsValue = document.getElementById("targets-value");
 const checkpointValue = document.getElementById("checkpoint-value");
 const timeValue = document.getElementById("time-value");
 const finalScore = document.getElementById("final-score");
@@ -95,6 +96,8 @@ const gameState = {
   animationFrameId: null,
   obstacles: [],
   obstacleSpawnTimer: 0,
+  targets: [],
+  targetsCollected: 0,
   player: {
     x: canvas.width / 2,
     y: canvas.height - 110,
@@ -124,8 +127,18 @@ function updateHud() {
   scoreValue.textContent = `${Math.floor(gameState.score)}`;
   distanceValue.textContent = `${Math.floor(gameState.distance)} / ${gameState.finishDistance} m`;
   speedValue.textContent = `${Math.round(gameState.speed)} kt`;
+  targetsValue.textContent = `${gameState.targetsCollected} / 2`;
   checkpointValue.textContent = `${Math.max(0, gameState.checkpointTimeLeft).toFixed(1)}s`;
   timeValue.textContent = formatTime(gameState.elapsedSeconds);
+}
+
+function createTargets() {
+  const d1 = Math.round(gameState.finishDistance * 0.3);
+  const d2 = Math.round(gameState.finishDistance * 0.65);
+  return [
+    { id: "A", label: "TARGET A", targetDistance: d1, color: "#fbbf24", collected: false, xOffset: -70 },
+    { id: "B", label: "TARGET B", targetDistance: d2, color: "#34d399", collected: false, xOffset: 70 },
+  ];
 }
 
 function resetRun() {
@@ -143,6 +156,8 @@ function resetRun() {
   gameState.elapsedSeconds = 0;
   gameState.obstacles = [];
   gameState.obstacleSpawnTimer = 0.6;
+  gameState.targets = createTargets();
+  gameState.targetsCollected = 0;
   gameState.player.x = canvas.width / 2;
   gameState.player.y = canvas.height - 110;
   gameState.player.vx = 0;
@@ -325,6 +340,44 @@ function drawWaterBackground() {
         ctx.strokeStyle = "rgba(224, 242, 254, 0.2)";
       }
     }
+  }
+}
+
+function drawTargets() {
+  const pixelsPerMeter = 14;
+  for (const target of gameState.targets) {
+    if (target.collected) continue;
+    const remaining = target.targetDistance - gameState.distance;
+    const ty = gameState.player.y - remaining * pixelsPerMeter;
+    if (ty < -50 || ty > canvas.height + 50) continue;
+
+    const worldY = gameState.scrollOffset + (canvas.height - ty);
+    const geom = getRiverGeometry(worldY);
+    const tx = Math.max(
+      geom.leftEdge + 28,
+      Math.min(geom.rightEdge - 28, geom.riverCenter + target.xOffset)
+    );
+    target.screenX = tx;
+    target.screenY = ty;
+
+    ctx.save();
+    ctx.translate(tx, ty);
+    ctx.strokeStyle = target.color;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, 20, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = target.color;
+    ctx.beginPath();
+    ctx.arc(0, 0, 10, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "700 11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(target.label, 0, -26);
+    ctx.restore();
   }
 }
 
@@ -845,10 +898,26 @@ function updatePlaying(dt) {
     gameState.checkpointBannerTimer = 1.6;
   }
 
-  // Finish line check
+  // Collect targets
+  for (const target of gameState.targets) {
+    if (target.collected || target.screenX === undefined || target.screenY === undefined) continue;
+    const dx = player.x - target.screenX;
+    const dy = player.y - target.screenY;
+    if (dx * dx + dy * dy < 36 * 36) {
+      target.collected = true;
+      gameState.targetsCollected += 1;
+      gameState.score += 150;
+    }
+  }
+
+  // Finish line check (requires both targets collected)
   if (gameState.distance >= gameState.finishDistance) {
     gameState.distance = gameState.finishDistance;
-    winGame();
+    if (gameState.targetsCollected >= 2) {
+      winGame();
+    } else {
+      endGame();
+    }
     return;
   }
 
@@ -979,6 +1048,7 @@ function gameLoop(timestamp) {
   drawWaterBackground();
   if (gameState.mode !== "start") {
     drawFinishLine();
+    drawTargets();
     drawObstacles();
     drawBoat();
     drawCheckpointBanner();
