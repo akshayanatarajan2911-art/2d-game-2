@@ -362,6 +362,18 @@ function winGame() {
   victoryTime.textContent = formatTime(gameState.elapsedSeconds);
   victoryBonus.textContent = `+${quickBonus} (${mult}x)`;
   victoryRank.textContent = rank;
+
+  // Spawn championship victory celebration particles
+  const colors = ["#fbbf24", "#22d3ee", "#34d399", "#f472b6", "#ffffff"];
+  gameState.celebrationParticles = Array.from({ length: 75 }, () => ({
+    x: canvas.width * (0.15 + Math.random() * 0.7),
+    y: canvas.height * (0.2 + Math.random() * 0.4),
+    vx: (Math.random() - 0.5) * 260,
+    vy: -120 - Math.random() * 180,
+    size: 4 + Math.random() * 5,
+    color: colors[Math.floor(Math.random() * colors.length)],
+  }));
+
   setScreen("victory");
 }
 
@@ -1498,6 +1510,17 @@ function gameLoop(timestamp) {
     updatePlaying(dt);
   } else if (gameState.mode === "start") {
     gameState.scrollOffset += 65 * dt;
+  } else if (gameState.mode === "victory") {
+    for (const p of gameState.celebrationParticles) {
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 280 * dt;
+      if (p.y > canvas.height + 20) {
+        p.y = -10;
+        p.x = Math.random() * canvas.width;
+        p.vy = -80 - Math.random() * 140;
+      }
+    }
   }
 
   drawWaterBackground();
@@ -1509,6 +1532,12 @@ function gameLoop(timestamp) {
     drawBoat(gameState.player2);
     drawWeatherEffects();
     drawCheckpointBanner();
+  }
+  if (gameState.mode === "victory") {
+    for (const p of gameState.celebrationParticles) {
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x, p.y, p.size, p.size);
+    }
   }
   gameState.animationFrameId = requestAnimationFrame(gameLoop);
 }
