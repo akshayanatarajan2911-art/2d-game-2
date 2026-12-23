@@ -231,50 +231,47 @@ function winGame() {
 
 function getWaterCurrent(worldY) {
   const strength =
-    DIFFICULTY_CURRENT_STRENGTH[gameState.difficulty] ?? DIFFICULTY_CURRENT_STRENGTH.calm;
-  // Smoothly alternating lateral current along the river
-  return Math.sin(worldY * 0.0032) * strength;
+    (DIFFICULTY_CURRENT_STRENGTH[gameState.difficulty] ?? DIFFICULTY_CURRENT_STRENGTH.calm) * 1.35;
+  // Fast-flowing alternating lateral current
+  return Math.sin(worldY * 0.0045) * strength;
 }
 
 function getRiverGeometry(worldY) {
   const { width } = canvas;
   const center = width / 2;
 
-  // Segment cycle every 2400px:
-  // 0..700: Sharp S-turns
-  // 700..1400: Narrow canyon path
-  // 1400..2400: Branching routes (split by central island)
-  const cycle = ((worldY % 2400) + 2400) % 2400;
+  // New fast-flowing canyon map (1800px cycle):
+  // 0..650: Sharp zig-zag hairpin turns
+  // 650..1250: Ultra-narrow rocky channel
+  // 1250..1800: Fast S-bend into narrow chute
+  const cycle = ((worldY % 1800) + 1800) % 1800;
 
   let offsetX = 0;
-  let halfWidth = 250;
-  let splitHalfWidth = 0; // > 0 means a central island splits the river into two branches
+  let halfWidth = 125;
 
-  if (cycle < 700) {
+  if (cycle < 650) {
     // Sharp turns
-    const t = cycle / 700;
-    offsetX = Math.sin(t * Math.PI * 3) * 165;
-    halfWidth = 210;
-  } else if (cycle < 1400) {
-    // Narrow path with gentle bend
-    const t = (cycle - 700) / 700;
-    offsetX = Math.sin(t * Math.PI * 2) * 110;
-    halfWidth = 115 + Math.cos(t * Math.PI * 2) * 20;
+    const t = cycle / 650;
+    offsetX = Math.sin(t * Math.PI * 4) * 190;
+    halfWidth = 120;
+  } else if (cycle < 1250) {
+    // Narrow channel
+    const t = (cycle - 650) / 600;
+    offsetX = Math.sin(t * Math.PI * 2) * 130;
+    halfWidth = 90 + Math.cos(t * Math.PI * 2) * 14;
   } else {
-    // Branching routes: river widens and a central island splits it into left & right channels
-    const t = (cycle - 1400) / 1000;
-    const splitBlend = Math.sin(t * Math.PI); // 0 at ends, 1 in middle
-    offsetX = Math.sin(t * Math.PI * 2) * 45;
-    halfWidth = 220 + splitBlend * 110;
-    splitHalfWidth = splitBlend * 95;
+    // Fast S-bend
+    const t = (cycle - 1250) / 550;
+    offsetX = Math.cos(t * Math.PI * 3) * 165;
+    halfWidth = 108;
   }
 
-  const riverCenter = Math.max(200, Math.min(width - 200, center + offsetX));
+  const riverCenter = Math.max(150, Math.min(width - 150, center + offsetX));
   return {
     leftEdge: riverCenter - halfWidth,
     rightEdge: riverCenter + halfWidth,
     riverCenter,
-    splitHalfWidth,
+    splitHalfWidth: 0,
   };
 }
 
@@ -906,7 +903,7 @@ function updatePlaying(dt) {
   const targetY = canvas.height - 110 - speedRatio * 18;
   player.y += (targetY - player.y) * Math.min(1, dt * 6);
 
-  const scrollDelta = gameState.speed * 7 * dt;
+  const scrollDelta = gameState.speed * 8.5 * dt;
   const distanceDelta = gameState.speed * 0.5 * dt;
   gameState.scrollOffset += scrollDelta;
   gameState.distance += distanceDelta;
