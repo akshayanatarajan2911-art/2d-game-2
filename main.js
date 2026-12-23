@@ -94,6 +94,11 @@ const gameState = {
   currentDirection: 1,
   currentFlipTimer: 3.2,
   currentShiftBannerTimer: 0,
+  rainDrops: [],
+  splashes: [],
+  lightningAlpha: 0,
+  lightningTimer: 4.0,
+  lightningBolt: [],
   speed: DIFFICULTY_SPEEDS.calm,
   baseSpeed: DIFFICULTY_SPEEDS.calm,
   elapsedSeconds: 0,
@@ -159,6 +164,16 @@ function resetRun() {
   gameState.currentDirection = 1;
   gameState.currentFlipTimer = 3.2;
   gameState.currentShiftBannerTimer = 0;
+  gameState.rainDrops = Array.from({ length: 120 }, () => ({
+    x: Math.random() * canvas.width,
+    y: Math.random() * canvas.height,
+    len: 14 + Math.random() * 14,
+    speed: 520 + Math.random() * 240,
+  }));
+  gameState.splashes = [];
+  gameState.lightningAlpha = 0;
+  gameState.lightningTimer = 3.5 + Math.random() * 3.5;
+  gameState.lightningBolt = [];
   gameState.baseSpeed = baseSpeed;
   gameState.speed = baseSpeed;
   gameState.elapsedSeconds = 0;
@@ -170,6 +185,52 @@ function resetRun() {
   gameState.player.y = canvas.height - 110;
   gameState.player.vx = 0;
   gameState.player.tilt = 0;
+  // Update heavy rain, splashes, and lightning
+  for (const drop of gameState.rainDrops) {
+    drop.x -= 110 * dt;
+    drop.y += drop.speed * dt;
+    if (drop.y > canvas.height || drop.x < 0) {
+      drop.x = Math.random() * (canvas.width + 120);
+      drop.y = -20;
+    }
+  }
+
+  // Boat water splashes
+  if (Math.random() < 0.45) {
+    gameState.splashes.push({
+      x: player.x + (Math.random() - 0.5) * player.width * 0.9,
+      y: player.y + player.height * 0.35,
+      radius: 3 + Math.random() * 4,
+      alpha: 0.75,
+    });
+  }
+  for (let i = gameState.splashes.length - 1; i >= 0; i--) {
+    const s = gameState.splashes[i];
+    s.radius += 28 * dt;
+    s.alpha -= 1.6 * dt;
+    s.y += scrollDelta * 0.5;
+    if (s.alpha <= 0) {
+      gameState.splashes.splice(i, 1);
+    }
+  }
+
+  // Lightning timer & flash decay
+  gameState.lightningTimer -= dt;
+  if (gameState.lightningTimer <= 0) {
+    gameState.lightningAlpha = 0.75;
+    gameState.lightningTimer = 4.0 + Math.random() * 4.5;
+    const startX = 120 + Math.random() * (canvas.width - 240);
+    gameState.lightningBolt = [{ x: startX, y: 0 }];
+    let bx = startX;
+    for (let by = 45; by <= 260; by += 45) {
+      bx += (Math.random() - 0.5) * 70;
+      gameState.lightningBolt.push({ x: bx, y: by });
+    }
+  }
+  if (gameState.lightningAlpha > 0) {
+    gameState.lightningAlpha = Math.max(0, gameState.lightningAlpha - 2.4 * dt);
+  }
+
   updateHud();
 }
 
@@ -205,6 +266,52 @@ function winGame() {
   const mult = multipliers[gameState.difficulty] ?? 1.0;
 
   gameState.score = Math.round((gameState.score + 500 + quickBonus) * mult);
+  // Update heavy rain, splashes, and lightning
+  for (const drop of gameState.rainDrops) {
+    drop.x -= 110 * dt;
+    drop.y += drop.speed * dt;
+    if (drop.y > canvas.height || drop.x < 0) {
+      drop.x = Math.random() * (canvas.width + 120);
+      drop.y = -20;
+    }
+  }
+
+  // Boat water splashes
+  if (Math.random() < 0.45) {
+    gameState.splashes.push({
+      x: player.x + (Math.random() - 0.5) * player.width * 0.9,
+      y: player.y + player.height * 0.35,
+      radius: 3 + Math.random() * 4,
+      alpha: 0.75,
+    });
+  }
+  for (let i = gameState.splashes.length - 1; i >= 0; i--) {
+    const s = gameState.splashes[i];
+    s.radius += 28 * dt;
+    s.alpha -= 1.6 * dt;
+    s.y += scrollDelta * 0.5;
+    if (s.alpha <= 0) {
+      gameState.splashes.splice(i, 1);
+    }
+  }
+
+  // Lightning timer & flash decay
+  gameState.lightningTimer -= dt;
+  if (gameState.lightningTimer <= 0) {
+    gameState.lightningAlpha = 0.75;
+    gameState.lightningTimer = 4.0 + Math.random() * 4.5;
+    const startX = 120 + Math.random() * (canvas.width - 240);
+    gameState.lightningBolt = [{ x: startX, y: 0 }];
+    let bx = startX;
+    for (let by = 45; by <= 260; by += 45) {
+      bx += (Math.random() - 0.5) * 70;
+      gameState.lightningBolt.push({ x: bx, y: by });
+    }
+  }
+  if (gameState.lightningAlpha > 0) {
+    gameState.lightningAlpha = Math.max(0, gameState.lightningAlpha - 2.4 * dt);
+  }
+
   updateHud();
 
   const rank =
@@ -1125,6 +1232,52 @@ function updatePlaying(dt) {
     }
   }
 
+  // Update heavy rain, splashes, and lightning
+  for (const drop of gameState.rainDrops) {
+    drop.x -= 110 * dt;
+    drop.y += drop.speed * dt;
+    if (drop.y > canvas.height || drop.x < 0) {
+      drop.x = Math.random() * (canvas.width + 120);
+      drop.y = -20;
+    }
+  }
+
+  // Boat water splashes
+  if (Math.random() < 0.45) {
+    gameState.splashes.push({
+      x: player.x + (Math.random() - 0.5) * player.width * 0.9,
+      y: player.y + player.height * 0.35,
+      radius: 3 + Math.random() * 4,
+      alpha: 0.75,
+    });
+  }
+  for (let i = gameState.splashes.length - 1; i >= 0; i--) {
+    const s = gameState.splashes[i];
+    s.radius += 28 * dt;
+    s.alpha -= 1.6 * dt;
+    s.y += scrollDelta * 0.5;
+    if (s.alpha <= 0) {
+      gameState.splashes.splice(i, 1);
+    }
+  }
+
+  // Lightning timer & flash decay
+  gameState.lightningTimer -= dt;
+  if (gameState.lightningTimer <= 0) {
+    gameState.lightningAlpha = 0.75;
+    gameState.lightningTimer = 4.0 + Math.random() * 4.5;
+    const startX = 120 + Math.random() * (canvas.width - 240);
+    gameState.lightningBolt = [{ x: startX, y: 0 }];
+    let bx = startX;
+    for (let by = 45; by <= 260; by += 45) {
+      bx += (Math.random() - 0.5) * 70;
+      gameState.lightningBolt.push({ x: bx, y: by });
+    }
+  }
+  if (gameState.lightningAlpha > 0) {
+    gameState.lightningAlpha = Math.max(0, gameState.lightningAlpha - 2.4 * dt);
+  }
+
   updateHud();
 }
 
@@ -1163,6 +1316,55 @@ function drawBoat() {
   ctx.restore();
 }
 
+function drawWeatherEffects() {
+  const { width, height } = canvas;
+  const { player } = gameState;
+
+  // Water splashes
+  for (const s of gameState.splashes) {
+    ctx.strokeStyle = `rgba(224, 242, 254, ${s.alpha})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Heavy rain streaks
+  ctx.strokeStyle = "rgba(186, 230, 253, 0.35)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (const drop of gameState.rainDrops) {
+    ctx.moveTo(drop.x, drop.y);
+    ctx.lineTo(drop.x - 4, drop.y + drop.len);
+  }
+  ctx.stroke();
+
+  // Reduced visibility storm fog around the boat
+  const visRadius = gameState.lightningAlpha > 0.2 ? 360 : 210;
+  const fog = ctx.createRadialGradient(player.x, player.y, 70, player.x, player.y, visRadius);
+  fog.addColorStop(0, "rgba(4, 19, 34, 0)");
+  fog.addColorStop(1, "rgba(4, 19, 34, 0.62)");
+  ctx.fillStyle = fog;
+  ctx.fillRect(0, 0, width, height);
+
+  // Lightning flash & bolt
+  if (gameState.lightningAlpha > 0) {
+    ctx.fillStyle = `rgba(224, 242, 254, ${gameState.lightningAlpha * 0.45})`;
+    ctx.fillRect(0, 0, width, height);
+
+    if (gameState.lightningAlpha > 0.3 && gameState.lightningBolt.length > 1) {
+      ctx.strokeStyle = `rgba(255, 255, 255, ${gameState.lightningAlpha})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(gameState.lightningBolt[0].x, gameState.lightningBolt[0].y);
+      for (let i = 1; i < gameState.lightningBolt.length; i++) {
+        ctx.lineTo(gameState.lightningBolt[i].x, gameState.lightningBolt[i].y);
+      }
+      ctx.stroke();
+    }
+  }
+}
+
 function gameLoop(timestamp) {
   if (!gameState.lastTimestamp) {
     gameState.lastTimestamp = timestamp;
@@ -1182,6 +1384,7 @@ function gameLoop(timestamp) {
     drawTargets();
     drawObstacles();
     drawBoat();
+    drawWeatherEffects();
     drawCheckpointBanner();
   }
   gameState.animationFrameId = requestAnimationFrame(gameLoop);
